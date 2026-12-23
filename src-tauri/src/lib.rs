@@ -26,12 +26,69 @@ struct Bookmark {
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Settings {
+    #[serde(default = "default_theme")]
     theme: String, // "dark" | "light"
+    /// Warna aksen hex (#rrggbb); kosong = bawaan tema.
+    #[serde(default)]
+    accent: String,
+    /// Latar halaman awal: "theme" | "color" | "image".
+    #[serde(default = "default_backdrop_type")]
+    backdrop_type: String,
+    /// Nilai latar: hex warna atau URL gambar, sesuai backdrop_type.
+    #[serde(default)]
+    backdrop_value: String,
+}
+
+fn default_theme() -> String {
+    "dark".into()
+}
+
+fn default_backdrop_type() -> String {
+    "theme".into()
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: "dark".into() }
+        Settings {
+            theme: default_theme(),
+            accent: String::new(),
+            backdrop_type: default_backdrop_type(),
+            backdrop_value: String::new(),
+        }
+    }
+}
+
+fn valid_hex(v: &str) -> bool {
+    v.len() == 7
+        && v.starts_with('#')
+        && v[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn sanitize_settings(mut s: Settings) -> Settings {
+    if s.theme != "light" {
+        s.theme = "dark".into();
+    }
+    if !valid_hex(&s.accent) {
+        s.accent = String::new();
+    }
+    match s.backdrop_type.as_str() {
+        "color" if valid_hex(&s.backdrop_value) => {}
+        "image"
+            if s.backdrop_value.starts_with("https://")
+                || s.backdrop_value.starts_with("http://") => {}
+        _ => {
+            s.backdrop_type = "theme".into();
+            s.backdrop_value = String::new();
+        }
+    }
+    s
+}
+
+fn save_settings(app: &AppHandle, s: &Settings) {
+    if let Some(p) = data_file(app, "settings.json") {
+        if let Ok(text) = serde_json::to_string_pretty(s) {
+            let _ = std::fs::write(p, text);
+        }
     }
 }
 
@@ -93,14 +150,23 @@ fn theme_get(app: AppHandle) -> String {
 
 #[tauri::command]
 fn theme_set(app: AppHandle, theme: String) -> String {
-    let theme = if theme == "light" { "light" } else { "dark" }.to_string();
-    if let Some(p) = data_file(&app, "settings.json") {
-        let s = Settings { theme: theme.clone() };
-        if let Ok(text) = serde_json::to_string_pretty(&s) {
-            let _ = std::fs::write(p, text);
-        }
-    }
-    theme
+    // Pertahankan aksen/backdrop yang sudah tersimpan.
+    let mut s = load_settings(&app);
+    s.theme = if theme == "light" { "light" } else { "dark" }.to_string();
+    save_settings(&app, &s);
+    s.theme
+}
+
+#[tauri::command]
+fn settings_get(app: AppHandle) -> Settings {
+    sanitize_settings(load_settings(&app))
+}
+
+#[tauri::command]
+fn settings_set(app: AppHandle, settings: Settings) -> Settings {
+    let s = sanitize_settings(settings);
+    save_settings(&app, &s);
+    s
 }
 
 // ---------- normalisasi alamat: URL atau kata kunci pencarian ----------
@@ -109,6 +175,9 @@ fn normalize_input(input: &str) -> String {
     let teks = input.trim();
     if teks.is_empty() || teks == "arus://home" {
         return "arus://home".into();
+    }
+    if teks == "arus://customize" {
+        return "arus://customize".into();
     }
     if teks.starts_with("http://") || teks.starts_with("https://") {
         return teks.into();
@@ -196,7 +265,7 @@ fn tab_label(id: u64) -> String {
 
 #[cfg(desktop)]
 fn title_from_url(url: &str) -> String {
-    if url == "arus://home" {
+    if url == "arus://home" || url == "arus://customize" {
         return "tab baru".into();
     }
     let host = url
@@ -222,14 +291,28 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     let scale = window.scale_factor().unwrap_or(1.0);
     let w = size.width as f64 / scale;
     let h = (size.height as f64 / scale - UI_HEIGHT).max(50.0);
-    let target = if url == "arus://home" {
+    let is_home = url == "arus://home" || url == "arus://customize";
+    let target = if url == "arus://customize" {
+        WebviewUrl::App("start.html?customize=1".into())
+    } else if is_home {
         WebviewUrl::App("start.html".into())
     } else {
         WebviewUrl::External(url.parse().map_err(|_| "url tidak valid".to_string())?)
     };
+    let mut builder = WebviewBuilder::new(tab_label(id), target);
+    if is_home {
+        // Halaman awal tidak punya akses IPC; pengaturan disuntikkan di sini,
+        // perubahan dari panelnya lewat localStorage origin yang sama.
+        let json = serde_json::to_string(&sanitize_settings(load_settings(app)))
+            .unwrap_or_else(|_| "{}".into())
+            .replace("</", "<\\/");
+        builder = builder.initialization_script(format!(
+            "window.__ARUS_SETTINGS__ = {json};"
+        ));
+    }
     window
         .add_child(
-            WebviewBuilder::new(tab_label(id), target),
+            builder,
             LogicalPosition::new(0.0, UI_HEIGHT),
             LogicalSize::new(w, h),
         )
@@ -366,7 +449,7 @@ async fn tab_navigate(app: AppHandle, input: String) -> Result<Vec<TabInfo>, Str
         }
         active
     };
-    if url == "arus://home" {
+    if url == "arus://home" || url == "arus://customize" {
         if let Some(wv) = app.get_webview(&tab_label(id)) {
             let _ = wv.close();
         }
@@ -546,7 +629,9 @@ pub fn run() {
         bookmark_add,
         bookmark_remove,
         theme_get,
-        theme_set
+        theme_set,
+        settings_get,
+        settings_set
     ]);
 
     #[cfg(desktop)]

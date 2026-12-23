@@ -1,22 +1,296 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Arus</title>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tab baru</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:linear-gradient(160deg,#0b1220,#10233f 55%,#0e3a4d);color:#e8f1fb;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
-.logo{font-size:64px}h1{font-size:40px;letter-spacing:6px;margin:8px 0 4px}
-p{color:#9db8d2;margin-bottom:30px;font-size:15px}
-.links{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
-.links a{color:#cfe4f5;text-decoration:none;padding:10px 18px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid #24425f;font-size:14px}
-footer{position:fixed;bottom:16px;color:#5f7c96;font-size:12px}
-</style></head><body>
-<div class="logo">🌊</div><h1>ARUS</h1>
-<p>browser ringan, shell rust, engine chromium — ketik alamat di kolom atas</p>
-<div class="links">
-<a href="https://id.wikipedia.org">wikipedia</a>
-<a href="https://www.youtube.com">youtube</a>
-<a href="https://github.com">github</a>
-<a href="https://open.spotify.com">spotify</a>
-</div>
-<footer>ctrl+t tab baru · ctrl+l alamat · tab nganggur 5 menit otomatis tidur hemat ram</footer>
-</body></html>
+  :root, [data-theme="dark"] {
+    --bg:#202124; --text:#e8eaed; --muted:#9aa0a6; --surface:#303134;
+    --hover:rgba(232,234,237,.10); --border:#4a4c4f; --accent:#8ab4f8;
+    --tile:#303134; --panel:#292a2d; --shadow:0 1px 6px rgba(0,0,0,.45);
+  }
+  [data-theme="light"] {
+    --bg:#ffffff; --text:#1f1f1f; --muted:#5f6368; --surface:#ffffff;
+    --hover:rgba(60,64,67,.08); --border:#dadce0; --accent:#1a73e8;
+    --tile:#f0f4f9; --panel:#ffffff; --shadow:0 1px 6px rgba(32,33,36,.28);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--text); min-height:100vh;
+    display:flex; flex-direction:column; align-items:center;
+    padding:12vh 24px 24px; text-align:center;
+    background-size:cover; background-position:center; background-repeat:no-repeat;
+  }
+  body.has-image { color:#ffffff; }
+  body.has-image .tag, body.has-image .tile-label { color:#f1f3f4; text-shadow:0 1px 3px rgba(0,0,0,.55); }
+  body.has-image h1 { text-shadow:0 1px 4px rgba(0,0,0,.45); }
+  h1 { font-size:64px; font-weight:500; letter-spacing:0; line-height:1.1; }
+  h1 .dot { color:var(--accent); }
+  .tag { color:var(--muted); font-size:14px; margin:6px 0 34px; }
+  #search {
+    width:min(584px,100%); display:flex; align-items:center; gap:12px;
+    height:46px; padding:0 20px; border-radius:999px;
+    background:var(--surface); color:var(--text);
+    border:1px solid var(--border); box-shadow:0 1px 6px rgba(32,33,36,.16);
+  }
+  #search:focus-within { box-shadow:var(--shadow); border-color:transparent; }
+  #search svg { flex:none; color:var(--muted); }
+  #q {
+    flex:1; min-width:0; border:none; background:none; outline:none;
+    font-size:16px; color:inherit; font-family:inherit;
+  }
+  #q::placeholder { color:var(--muted); }
+  .tiles { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:40px; }
+  .tile {
+    width:96px; padding:14px 4px 10px; border-radius:8px;
+    text-decoration:none; color:var(--text);
+    display:flex; flex-direction:column; align-items:center; gap:10px;
+  }
+  .tile:hover { background:var(--hover); }
+  .tile .circle {
+    width:48px; height:48px; border-radius:50%; background:var(--tile);
+    display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:500; color:var(--accent);
+  }
+  .tile-label { font-size:13px; color:var(--text); }
+  #customize-btn {
+    position:fixed; right:20px; bottom:20px;
+    display:flex; align-items:center; gap:8px;
+    padding:9px 16px; border-radius:999px; cursor:pointer;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    font-size:13px; font-family:inherit; box-shadow:0 1px 4px rgba(32,33,36,.2);
+  }
+  #customize-btn:hover { background:var(--hover); }
+  /* ---- panel kustomisasi ---- */
+  #panel {
+    position:fixed; top:0; right:0; height:100vh; width:min(340px,92vw);
+    background:var(--panel); color:var(--text); text-align:left;
+    border-left:1px solid var(--border); box-shadow:-4px 0 18px rgba(0,0,0,.25);
+    padding:20px; overflow-y:auto; transform:translateX(105%);
+    transition:transform .22s ease; z-index:10;
+  }
+  #panel.open { transform:none; }
+  #panel h2 { font-size:16px; font-weight:500; margin-bottom:4px; }
+  #panel .sub { font-size:12.5px; color:var(--muted); margin-bottom:20px; }
+  #panel h3 { font-size:13px; font-weight:600; margin:20px 0 10px; }
+  #panel-close {
+    position:absolute; top:14px; right:14px; border:none; background:none;
+    color:var(--muted); font-size:20px; cursor:pointer; width:32px; height:32px;
+    border-radius:50%;
+  }
+  #panel-close:hover { background:var(--hover); color:var(--text); }
+  .swatches { display:flex; flex-wrap:wrap; gap:10px; }
+  .swatch {
+    width:36px; height:36px; border-radius:50%; cursor:pointer;
+    border:2px solid transparent; padding:0;
+  }
+  .swatch.selected { border-color:var(--text); outline:2px solid var(--panel); outline-offset:-4px; }
+  .row { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; }
+  input[type="color"] {
+    width:44px; height:32px; border:1px solid var(--border); border-radius:8px;
+    background:none; padding:2px; cursor:pointer;
+  }
+  .seg { display:flex; border:1px solid var(--border); border-radius:999px; overflow:hidden; }
+  .seg button {
+    flex:1; padding:8px 0; border:none; background:none; color:var(--muted);
+    font-size:13px; cursor:pointer; font-family:inherit;
+  }
+  .seg button.selected { background:var(--accent); color:#ffffff; font-weight:600; }
+  #backdrop-url {
+    width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit;
+  }
+  #backdrop-url:focus { border-color:var(--accent); }
+  .btn-primary {
+    padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
+    background:var(--accent); color:#ffffff; font-size:13px; font-weight:600;
+    font-family:inherit;
+  }
+  .btn-ghost {
+    padding:9px 16px; border:1px solid var(--border); border-radius:999px;
+    cursor:pointer; background:none; color:var(--text); font-size:13px;
+    font-family:inherit;
+  }
+  .btn-ghost:hover { background:var(--hover); }
+</style>
+</head>
+<body>
+  <h1>Arus<span class="dot">.</span></h1>
+  <p class="tag">browser ringan, shell rust, engine chromium</p>
+  <form id="search">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+    <input id="q" type="text" placeholder="telusuri google atau ketik url" autocomplete="off" spellcheck="false" autofocus>
+  </form>
+  <nav class="tiles">
+    <a class="tile" href="https://id.wikipedia.org"><span class="circle">W</span><span class="tile-label">wikipedia</span></a>
+    <a class="tile" href="https://www.youtube.com"><span class="circle">Y</span><span class="tile-label">youtube</span></a>
+    <a class="tile" href="https://github.com"><span class="circle">G</span><span class="tile-label">github</span></a>
+    <a class="tile" href="https://open.spotify.com"><span class="circle">S</span><span class="tile-label">spotify</span></a>
+  </nav>
+
+  <button id="customize-btn" type="button">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+    sesuaikan arus
+  </button>
+
+  <aside id="panel" aria-label="panel kustomisasi">
+    <button id="panel-close" type="button" title="tutup">×</button>
+    <h2>sesuaikan arus</h2>
+    <p class="sub">warna dan latar tersimpan otomatis.</p>
+
+    <h3>tema</h3>
+    <div class="seg" id="theme-seg">
+      <button type="button" data-theme-value="light">terang</button>
+      <button type="button" data-theme-value="dark">gelap</button>
+    </div>
+
+    <h3>warna aksen</h3>
+    <div class="swatches" id="accent-swatches"></div>
+    <div class="row">
+      <input type="color" id="accent-custom" value="#1a73e8">
+      <span>warna bebas</span>
+      <button class="btn-ghost" id="accent-reset" type="button">bawaan</button>
+    </div>
+
+    <h3>latar halaman awal</h3>
+    <div class="swatches" id="backdrop-swatches"></div>
+    <div class="row">
+      <input type="color" id="backdrop-custom" value="#202124">
+      <span>warna bebas</span>
+      <button class="btn-ghost" id="backdrop-reset" type="button">ikut tema</button>
+    </div>
+    <h3>gambar latar dari url</h3>
+    <input id="backdrop-url" type="url" placeholder="https://contoh.com/gambar.jpg" spellcheck="false">
+    <div class="row">
+      <button class="btn-primary" id="backdrop-apply" type="button">pakai gambar</button>
+      <button class="btn-ghost" id="backdrop-clear" type="button">hapus gambar</button>
+    </div>
+  </aside>
+
+<script>
+  // Pengaturan: dari Rust (disuntikkan saat tab dibuat) atau localStorage
+  // (origin sama dengan strip UI; strip yang menyimpan permanen ke
+  // settings.json). Di Android, localStorage webview yang menyimpan.
+  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"" };
+  try {
+    const saved = localStorage.getItem("arus-settings");
+    if (saved) settings = Object.assign(settings, JSON.parse(saved));
+  } catch (e) {}
+  if (window.__ARUS_SETTINGS__) {
+    settings = Object.assign(settings, window.__ARUS_SETTINGS__);
+  }
+
+  const ACCENTS = ["#1a73e8","#188038","#d93025","#e37400","#9334e6","#d01884","#007b83","#5f6368"];
+  const BACKDROPS = ["#ffffff","#f0f4f9","#e8f0fe","#e6f4ea","#fef7e0","#fce8e6","#202124","#35363a","#0b2a4a","#123524"];
+  const $ = (id) => document.getElementById(id);
+
+  function luminance(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+
+  function apply() {
+    document.documentElement.dataset.theme = settings.theme === "light" ? "light" : "dark";
+    if (settings.accent) {
+      document.documentElement.style.setProperty("--accent", settings.accent);
+      $("accent-custom").value = settings.accent;
+    } else {
+      document.documentElement.style.removeProperty("--accent");
+    }
+    const body = document.body;
+    body.classList.remove("has-image");
+    body.style.backgroundImage = "";
+    body.style.backgroundColor = "";
+    body.style.color = "";
+    if (settings.backdrop_type === "image" && settings.backdrop_value) {
+      body.style.backgroundImage = 'url("' + settings.backdrop_value.replace(/"/g, "%22") + '")';
+      body.classList.add("has-image");
+      $("backdrop-url").value = settings.backdrop_value;
+    } else if (settings.backdrop_type === "color" && settings.backdrop_value) {
+      body.style.backgroundColor = settings.backdrop_value;
+      $("backdrop-custom").value = settings.backdrop_value;
+      if (luminance(settings.backdrop_value) < 0.45) {
+        body.style.color = "#e8eaed";
+      } else {
+        body.style.color = "#1f1f1f";
+      }
+    }
+    document.querySelectorAll("#theme-seg button").forEach(b => {
+      b.classList.toggle("selected", b.dataset.themeValue === settings.theme);
+    });
+    document.querySelectorAll("#accent-swatches .swatch").forEach(b => {
+      b.classList.toggle("selected", b.dataset.value === settings.accent);
+    });
+    document.querySelectorAll("#backdrop-swatches .swatch").forEach(b => {
+      b.classList.toggle("selected",
+        settings.backdrop_type === "color" && b.dataset.value === settings.backdrop_value);
+    });
+  }
+
+  function save() {
+    try { localStorage.setItem("arus-settings", JSON.stringify(settings)); } catch (e) {}
+    apply();
+  }
+
+  function makeSwatches(boxId, colors, onPick) {
+    const box = $(boxId);
+    for (const c of colors) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "swatch";
+      b.dataset.value = c;
+      b.style.background = c;
+      b.title = c;
+      b.onclick = () => onPick(c);
+      box.appendChild(b);
+    }
+  }
+  makeSwatches("accent-swatches", ACCENTS, c => { settings.accent = c; save(); });
+  makeSwatches("backdrop-swatches", BACKDROPS, c => {
+    settings.backdrop_type = "color"; settings.backdrop_value = c; save();
+  });
+
+  document.querySelectorAll("#theme-seg button").forEach(b => {
+    b.onclick = () => { settings.theme = b.dataset.themeValue; save(); };
+  });
+  $("accent-custom").addEventListener("input", e => { settings.accent = e.target.value; save(); });
+  $("accent-reset").onclick = () => { settings.accent = ""; save(); };
+  $("backdrop-custom").addEventListener("input", e => {
+    settings.backdrop_type = "color"; settings.backdrop_value = e.target.value; save();
+  });
+  $("backdrop-reset").onclick = () => {
+    settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
+  };
+  $("backdrop-apply").onclick = () => {
+    const url = $("backdrop-url").value.trim();
+    if (!/^https?:\/\//i.test(url)) return;
+    settings.backdrop_type = "image"; settings.backdrop_value = url; save();
+  };
+  $("backdrop-clear").onclick = () => {
+    settings.backdrop_type = "theme"; settings.backdrop_value = "";
+    $("backdrop-url").value = ""; save();
+  };
+
+  $("customize-btn").onclick = () => $("panel").classList.add("open");
+  $("panel-close").onclick = () => $("panel").classList.remove("open");
+  if (new URLSearchParams(location.search).get("customize") === "1" || location.hash === "#customize") {
+    $("panel").classList.add("open");
+  }
+
+  $("search").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const teks = $("q").value.trim();
+    if (!teks) return;
+    if (/^https?:\/\//i.test(teks)) { location.href = teks; return; }
+    if (!/\s/.test(teks) && /\./.test(teks)) { location.href = "https://" + teks; return; }
+    location.href = "https://www.google.com/search?q=" + encodeURIComponent(teks);
+  });
+
+  apply();
+</script>
+</body>
+</html>

@@ -18,12 +18,19 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
 - **Multi-tab** — tab bar di atas, tombol `+` / `Ctrl+T` buat tab baru, `×` buat nutup.
 - **Toolbar** — back, forward, reload, home, dan address bar yang nerima URL
   (`wikipedia.org`) maupun kata kunci pencarian.
-- **Tema dark/light** — tombol ☀/☾ di toolbar, pilihan tersimpan permanen.
+- **Tampilan ala Chrome** — tab bar membulat menyatu toolbar, omnibox pill
+  dengan ikon gembok/pencarian, bookmark bar, halaman awal dengan kolom
+  pencarian besar dan shortcut tiles. Flat dan netral, tanpa gradasi/emoji.
+- **Tema dark/light** — tombol matahari/bulan di toolbar, pilihan tersimpan permanen.
+- **Custom warna & latar** — tombol palet di toolbar (atau "sesuaikan arus"
+  di pojok kanan bawah halaman awal) membuka panel kustomisasi: warna aksen
+  dari swatch atau color picker bebas, latar halaman awal dari warna preset,
+  warna bebas, atau gambar dari URL. Semua tersimpan di `settings.json`.
 - **Bookmark** — klik ☆ buat simpan halaman, ★ lagi buat hapus; bookmark tampil di
   bookmark bar dan tersimpan di `bookmarks.json` di folder data aplikasi, jadi
   nggak hilang pas browser ditutup.
 - **Tab sleeping hemat RAM** — tab yang tidak aktif selama 5 menit webview-nya
-  di-unload total (RAM dibebaskan), tab-nya ditandai 💤; klik tab-nya, halaman
+  di-unload total (RAM dibebaskan), tab-nya ditandai ikon bulan; klik tab-nya, halaman
   di-load ulang dari URL terakhir. Durasi bisa diubah lewat env `ARUS_SLEEP_SECS`.
 - **WebView2 irit memori (Windows)** — Arus memasang argumen Chromium hemat lewat
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` sebelum jalan: background networking,
