@@ -42,9 +42,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - name: pasang android ndk
-        run: sdkmanager "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;34.0.0"
+      - name: pasang android sdk + ndk (pakai sdk bawaan runner)
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;34.0.0"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
@@ -83,12 +85,15 @@ jobs:
       - name: terbitkan release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-${{ github.run_number }}
-          name: Arus Browser v0.1.0 (build ${{ github.run_number }})
+          tag_name: v0.2.0-${{ github.run_number }}
+          name: Arus Browser v0.2.0 (build ${{ github.run_number }})
           prerelease: true
           body: |
             Arus Browser — shell Rust (Tauri v2), engine Chromium
             (WebView2 di Windows, Android System WebView di Android).
+
+            Fitur: multi-tab, tema dark/light, bookmark persisten,
+            tab sleeping hemat RAM, WebView2 irit memori.
 
             - `Arus-Browser.exe` — Windows, butuh WebView2 Runtime
               (biasanya sudah ada di Windows 10/11).
