@@ -61,15 +61,20 @@ jobs:
         env:
           NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
         run: npm run tauri android init -- --ci
-      - name: build apk debug
+      - name: build apk release semua arsitektur
         env:
           NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
-        run: npm run tauri android build -- --debug --apk
-      - name: siapkan artifact
+        run: npm run tauri android build -- --apk
+      - name: tanda tangani apk (kunci debug, biar bisa diinstal)
         run: |
           APK=$(find src-tauri/gen/android -name "*.apk" | head -n 1)
           echo "apk ketemu: $APK"
-          cp "$APK" Arus-Browser.apk
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out Arus-Browser.apk aligned.apk
+          "$BT/apksigner" verify Arus-Browser.apk
+          ls -lh Arus-Browser.apk
       - uses: actions/upload-artifact@v4
         with:
           name: arus-android-apk
@@ -97,7 +102,7 @@ jobs:
 
             - `Arus-Browser.exe` — Windows, butuh WebView2 Runtime
               (biasanya sudah ada di Windows 10/11).
-            - `Arus-Browser.apk` — Android, build debug, bisa langsung
+            - `Arus-Browser.apk` — Android, build release semua arsitektur, bisa langsung
               diinstal (aktifkan instal dari sumber tidak dikenal).
           files: |
             hasil/arus-windows-exe/Arus-Browser.exe
