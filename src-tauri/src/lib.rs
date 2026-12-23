@@ -37,6 +37,11 @@ struct Settings {
     /// Nilai latar: hex warna atau URL gambar, sesuai backdrop_type.
     #[serde(default)]
     backdrop_value: String,
+    /// Setup pertama kali sudah selesai/dilewati. Default false, jadi
+    /// pengguna lama yang settings.json-nya belum punya field ini juga
+    /// melihat setup sekali.
+    #[serde(default)]
+    setup_done: bool,
 }
 
 fn default_theme() -> String {
@@ -54,6 +59,7 @@ impl Default for Settings {
             accent: String::new(),
             backdrop_type: default_backdrop_type(),
             backdrop_value: String::new(),
+            setup_done: false,
         }
     }
 }

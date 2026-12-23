@@ -134,7 +134,7 @@
   const listen = window.__TAURI__.event.listen;
   let tabs = [];
   let bookmarks = [];
-  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"" };
+  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false };
   const $ = (id) => document.getElementById(id);
 
   const ICONS = {

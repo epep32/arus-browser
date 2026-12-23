@@ -115,6 +115,63 @@
     font-family:inherit;
   }
   .btn-ghost:hover { background:var(--hover); }
+  /* ---- setup pertama kali ---- */
+  #setup {
+    position:fixed; inset:0; z-index:20; display:none;
+    align-items:center; justify-content:center; padding:24px;
+    background:var(--bg); color:var(--text); text-align:left;
+  }
+  /* Di HP ada address bar overlay 56px di atas; jangan sampai ketutup. */
+  @media (pointer:coarse) {
+    #setup { padding-top:calc(56px + env(safe-area-inset-top,0px) + 16px); align-items:flex-start; }
+  }
+  #setup.open { display:flex; }
+  #setup-card {
+    position:relative; width:min(520px,100%); max-height:100%; overflow-y:auto;
+    background:var(--panel); border:1px solid var(--border); border-radius:16px;
+    box-shadow:var(--shadow); padding:32px;
+  }
+  #setup-close {
+    position:absolute; top:14px; right:14px; border:none; background:none;
+    color:var(--muted); font-size:20px; cursor:pointer; width:32px; height:32px;
+    border-radius:50%; display:none;
+  }
+  #setup-close:hover { background:var(--hover); color:var(--text); }
+  .setup-step { display:none; }
+  .setup-step.active { display:block; }
+  .setup-step h2 { font-size:26px; font-weight:500; margin-bottom:10px; }
+  .setup-step h2 .dot { color:var(--accent); }
+  .setup-step p { font-size:14px; color:var(--muted); line-height:1.55; }
+  .setup-features { list-style:none; margin:20px 0 4px; }
+  .setup-features li {
+    font-size:14px; line-height:1.5; padding:10px 0;
+    border-top:1px solid var(--border);
+  }
+  .setup-features li b { font-weight:600; }
+  .setup-features li span { color:var(--muted); }
+  .theme-choices { display:flex; gap:12px; margin-top:20px; }
+  .theme-choice {
+    flex:1; cursor:pointer; border-radius:12px; padding:14px;
+    border:2px solid var(--border); background:none; color:var(--text);
+    font-family:inherit; font-size:14px; text-align:left;
+  }
+  .theme-choice.selected { border-color:var(--accent); }
+  .theme-preview { display:block; height:64px; border-radius:8px; margin-bottom:10px; border:1px solid var(--border); padding-top:8px; }
+  .theme-preview.light { background:#ffffff; }
+  .theme-preview.dark { background:#202124; }
+  .theme-preview i { display:block; height:10px; border-radius:999px; margin:10px; }
+  .theme-preview.light i { background:#f0f4f9; }
+  .theme-preview.dark i { background:#35363a; }
+  #setup .swatches { margin-top:20px; }
+  #setup-nav {
+    display:flex; align-items:center; gap:10px; margin-top:28px;
+  }
+  #setup-dots { display:flex; gap:6px; margin-right:auto; }
+  #setup-dots i {
+    width:8px; height:8px; border-radius:50%; background:var(--border);
+  }
+  #setup-dots i.on { background:var(--accent); }
+  #setup-back { visibility:hidden; }
 </style>
 </head>
 <body>
@@ -168,13 +225,74 @@
       <button class="btn-primary" id="backdrop-apply" type="button">pakai gambar</button>
       <button class="btn-ghost" id="backdrop-clear" type="button">hapus gambar</button>
     </div>
+
+    <h3>perkenalan</h3>
+    <div class="row">
+      <button class="btn-ghost" id="setup-rerun" type="button">jalankan setup lagi</button>
+    </div>
   </aside>
+
+  <div id="setup" role="dialog" aria-label="setup pertama kali">
+    <div id="setup-card">
+      <button id="setup-close" type="button" title="tutup">×</button>
+
+      <section class="setup-step" data-step="0">
+        <h2>selamat datang di arus<span class="dot">.</span></h2>
+        <p>browser ringan bershell rust, engine chromium. atur tampilannya sebentar, habis itu langsung browsing. semua pilihan bisa diganti lagi kapan saja.</p>
+        <ul class="setup-features" id="setup-features"></ul>
+      </section>
+
+      <section class="setup-step" data-step="1">
+        <h2>pilih tema</h2>
+        <p>terang atau gelap, langsung kelihatan hasilnya.</p>
+        <div class="theme-choices" id="setup-theme-choices">
+          <button class="theme-choice" type="button" data-theme-value="light">
+            <span class="theme-preview light"><i></i><i></i></span>terang
+          </button>
+          <button class="theme-choice" type="button" data-theme-value="dark">
+            <span class="theme-preview dark"><i></i><i></i></span>gelap
+          </button>
+        </div>
+      </section>
+
+      <section class="setup-step" data-step="2">
+        <h2>warna aksen</h2>
+        <p>buat tombol, ikon, dan penanda di seluruh arus.</p>
+        <div class="swatches" id="setup-accent-swatches"></div>
+        <div class="row">
+          <button class="btn-ghost" id="setup-accent-reset" type="button">pakai bawaan tema</button>
+        </div>
+      </section>
+
+      <section class="setup-step" data-step="3">
+        <h2>latar halaman awal</h2>
+        <p>warna latar tab baru. gambar dari url bisa diatur nanti di panel sesuaikan.</p>
+        <div class="swatches" id="setup-backdrop-swatches"></div>
+        <div class="row">
+          <button class="btn-ghost" id="setup-backdrop-reset" type="button">ikut tema</button>
+        </div>
+      </section>
+
+      <section class="setup-step" data-step="4">
+        <h2>semua siap<span class="dot">.</span></h2>
+        <p>pilihanmu sudah tersimpan. mau ganti lagi, klik tombol sesuaikan arus di pojok halaman awal. selamat browsing.</p>
+        <ul class="setup-features" id="setup-done-features"></ul>
+      </section>
+
+      <div id="setup-nav">
+        <div id="setup-dots"></div>
+        <button class="btn-ghost" id="setup-skip" type="button">lewati</button>
+        <button class="btn-ghost" id="setup-back" type="button">kembali</button>
+        <button class="btn-primary" id="setup-next" type="button">mulai</button>
+      </div>
+    </div>
+  </div>
 
 <script>
   // Pengaturan: dari Rust (disuntikkan saat tab dibuat) atau localStorage
   // (origin sama dengan strip UI; strip yang menyimpan permanen ke
   // settings.json). Di Android, localStorage webview yang menyimpan.
-  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"" };
+  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false };
   try {
     const saved = localStorage.getItem("arus-settings");
     if (saved) settings = Object.assign(settings, JSON.parse(saved));
@@ -219,13 +337,13 @@
         body.style.color = "#1f1f1f";
       }
     }
-    document.querySelectorAll("#theme-seg button").forEach(b => {
+    document.querySelectorAll("#theme-seg button, #setup-theme-choices .theme-choice").forEach(b => {
       b.classList.toggle("selected", b.dataset.themeValue === settings.theme);
     });
-    document.querySelectorAll("#accent-swatches .swatch").forEach(b => {
+    document.querySelectorAll("#accent-swatches .swatch, #setup-accent-swatches .swatch").forEach(b => {
       b.classList.toggle("selected", b.dataset.value === settings.accent);
     });
-    document.querySelectorAll("#backdrop-swatches .swatch").forEach(b => {
+    document.querySelectorAll("#backdrop-swatches .swatch, #setup-backdrop-swatches .swatch").forEach(b => {
       b.classList.toggle("selected",
         settings.backdrop_type === "color" && b.dataset.value === settings.backdrop_value);
     });
@@ -261,8 +379,12 @@
   makeSwatches("backdrop-swatches", BACKDROPS, c => {
     settings.backdrop_type = "color"; settings.backdrop_value = c; save();
   });
+  makeSwatches("setup-accent-swatches", ACCENTS, c => { settings.accent = c; save(); });
+  makeSwatches("setup-backdrop-swatches", BACKDROPS, c => {
+    settings.backdrop_type = "color"; settings.backdrop_value = c; save();
+  });
 
-  document.querySelectorAll("#theme-seg button").forEach(b => {
+  document.querySelectorAll("#theme-seg button, #setup-theme-choices .theme-choice").forEach(b => {
     b.onclick = () => { settings.theme = b.dataset.themeValue; save(); };
   });
   $("accent-custom").addEventListener("input", e => { settings.accent = e.target.value; save(); });
@@ -298,10 +420,83 @@
     location.href = "https://www.google.com/search?q=" + encodeURIComponent(teks);
   });
 
+  // ---- setup pertama kali ----
+  // Muncul kalau setup_done belum true (termasuk pengguna lama yang
+  // settings.json-nya belum punya field itu). Pilihan selama setup langsung
+  // diterapkan dan tersimpan lewat save(); setup_done baru true pas selesai
+  // atau dilewati, jadi kalau aplikasi ditutup di tengah, setup muncul lagi
+  // dengan pilihan yang sudah kepilih tetap kesimpan.
+  const isMobile = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
+  const FEATURES = isMobile ? [
+    ["address bar di atas", "ketik url atau kata kunci, enter, langsung jalan"],
+    ["bar bisa disembunyikan", "tombol chevron kalau lagi nutupin isi situs"],
+    ["tema, warna, latar", "atur sekali di sini, ganti kapan saja dari tombol sesuaikan"],
+  ] : [
+    ["multi-tab", "ctrl+t buat tab baru, ctrl+l lompat ke kolom alamat"],
+    ["bookmark", "klik bintang, tersimpan permanen di bookmark bar"],
+    ["tab tidur hemat ram", "tab nganggur 5 menit otomatis dibekukan, klik buat bangun lagi"],
+    ["tema, warna, latar", "atur sekali di sini, ganti kapan saja dari tombol sesuaikan"],
+  ];
+  for (const boxId of ["setup-features", "setup-done-features"]) {
+    const ul = $(boxId);
+    for (const [judul, isi] of FEATURES) {
+      const li = document.createElement("li");
+      const b = document.createElement("b"); b.textContent = judul;
+      const s = document.createElement("span"); s.textContent = " — " + isi;
+      li.appendChild(b); li.appendChild(s); ul.appendChild(li);
+    }
+  }
+
+  const SETUP_LAST = 4;
+  let setupStep = 0;
+  const dotsBox = $("setup-dots");
+  for (let i = 0; i <= SETUP_LAST; i++) dotsBox.appendChild(document.createElement("i"));
+
+  function showStep(n) {
+    setupStep = Math.max(0, Math.min(SETUP_LAST, n));
+    document.querySelectorAll(".setup-step").forEach(el => {
+      el.classList.toggle("active", Number(el.dataset.step) === setupStep);
+    });
+    dotsBox.querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", i <= setupStep));
+    $("setup-back").style.visibility = setupStep === 0 ? "hidden" : "visible";
+    $("setup-skip").style.display = setupStep === SETUP_LAST ? "none" : "";
+    $("setup-next").textContent =
+      setupStep === 0 ? "mulai" : setupStep === SETUP_LAST ? "mulai browsing" : "lanjut";
+    // Tombol tutup cuma kalau setup dibuka ulang; pertama kali pakai lewati.
+    $("setup-close").style.display = settings.setup_done ? "block" : "none";
+  }
+  function openSetup(step) {
+    $("panel").classList.remove("open");
+    $("setup").classList.add("open");
+    showStep(step || 0);
+    apply();
+  }
+  function finishSetup() {
+    settings.setup_done = true;
+    save();
+    $("setup").classList.remove("open");
+  }
+  $("setup-next").onclick = () => {
+    if (setupStep === SETUP_LAST) finishSetup(); else showStep(setupStep + 1);
+  };
+  $("setup-back").onclick = () => showStep(setupStep - 1);
+  $("setup-skip").onclick = finishSetup;
+  $("setup-close").onclick = () => $("setup").classList.remove("open");
+  $("setup-rerun").onclick = () => openSetup(0);
+  $("setup-accent-reset").onclick = () => { settings.accent = ""; save(); };
+  $("setup-backdrop-reset").onclick = () => {
+    settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
+  };
+
   apply();
-  // Fokus otomatis cuma di perangkat pointer halus (desktop); di HP jangan
-  // sampai keyboard langsung nongol pas halaman awal dibuka.
-  if (window.matchMedia && matchMedia("(pointer:fine)").matches) $("q").focus();
+  const params = new URLSearchParams(location.search);
+  if (!settings.setup_done || params.get("setup") === "1") {
+    openSetup(Number(params.get("step")) || 0);
+  } else if (window.matchMedia && matchMedia("(pointer:fine)").matches) {
+    // Fokus otomatis cuma di perangkat pointer halus (desktop); di HP jangan
+    // sampai keyboard langsung nongol pas halaman awal dibuka.
+    $("q").focus();
+  }
 </script>
 </body>
 </html>
