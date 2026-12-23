@@ -1,0 +1,99 @@
+name: build arus (.exe + .apk)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: bikin ikon
+        run: python scripts/make_icon.py
+      - name: pasang tauri cli
+        run: npm install
+      - name: build exe
+        run: npm run tauri build -- --no-bundle
+      - name: siapkan artifact
+        shell: pwsh
+        run: Copy-Item src-tauri/target/release/arus.exe Arus-Browser.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arus-windows-exe
+          path: Arus-Browser.exe
+
+  android-apk:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      NDK_VERSION: 26.1.10909125
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: pasang android ndk
+        run: sdkmanager "ndk;$NDK_VERSION" "platforms;android-34" "build-tools;34.0.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: bikin ikon
+        run: python3 scripts/make_icon.py
+      - name: pasang tauri cli
+        run: npm install
+      - name: init proyek android
+        env:
+          NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+        run: npm run tauri android init -- --ci
+      - name: build apk debug
+        env:
+          NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+        run: npm run tauri android build -- --debug --apk
+      - name: siapkan artifact
+        run: |
+          APK=$(find src-tauri/gen/android -name "*.apk" | head -n 1)
+          echo "apk ketemu: $APK"
+          cp "$APK" Arus-Browser.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arus-android-apk
+          path: Arus-Browser.apk
+
+  release:
+    needs: [windows-exe, android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: hasil
+      - name: terbitkan release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-${{ github.run_number }}
+          name: Arus Browser v0.1.0 (build ${{ github.run_number }})
+          prerelease: true
+          body: |
+            Arus Browser — shell Rust (Tauri v2), engine Chromium
+            (WebView2 di Windows, Android System WebView di Android).
+
+            - `Arus-Browser.exe` — Windows, butuh WebView2 Runtime
+              (biasanya sudah ada di Windows 10/11).
+            - `Arus-Browser.apk` — Android, build debug, bisa langsung
+              diinstal (aktifkan instal dari sumber tidak dikenal).
+          files: |
+            hasil/arus-windows-exe/Arus-Browser.exe
+            hasil/arus-android-apk/Arus-Browser.apk
