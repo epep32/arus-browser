@@ -684,7 +684,19 @@ pub fn run() {
     #[cfg(mobile)]
     let builder = builder.setup(|app| {
         use tauri::{WebviewUrl, WebviewWindowBuilder};
-        WebviewWindowBuilder::new(app, "main", WebviewUrl::App("start.html".into())).build()?;
+        // Satu webview: address bar disuntikkan sebagai overlay ke setiap
+        // halaman (lihat mobile_bar.js). Pengaturan ikut disuntikkan biar
+        // tema/aksen bar konsisten walau lagi di situs luar.
+        let json = serde_json::to_string(&sanitize_settings(load_settings(app.handle())))
+            .unwrap_or_else(|_| "{}".into())
+            .replace("</", "<\\/");
+        let script = format!(
+            "window.__ARUS_SETTINGS__ = {json};\n{}",
+            include_str!("mobile_bar.js")
+        );
+        WebviewWindowBuilder::new(app, "main", WebviewUrl::App("start.html".into()))
+            .initialization_script(script)
+            .build()?;
         Ok(())
     });
 

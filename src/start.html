@@ -122,7 +122,7 @@
   <p class="tag">browser ringan, shell rust, engine chromium</p>
   <form id="search">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
-    <input id="q" type="text" placeholder="telusuri google atau ketik url" autocomplete="off" spellcheck="false" autofocus>
+    <input id="q" type="text" placeholder="telusuri google atau ketik url" autocomplete="off" spellcheck="false">
   </form>
   <nav class="tiles">
     <a class="tile" href="https://id.wikipedia.org"><span class="circle">W</span><span class="tile-label">wikipedia</span></a>
@@ -233,6 +233,14 @@
 
   function save() {
     try { localStorage.setItem("arus-settings", JSON.stringify(settings)); } catch (e) {}
+    // Di Android halaman ini webview utama dan punya IPC: simpan permanen ke
+    // settings.json lewat Rust, biar address bar overlay ikut tema/aksen baru.
+    // Di desktop tab tidak punya IPC, panggilan ini gagal diam-diam dan strip
+    // UI yang menyimpan.
+    try {
+      const inv = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+      if (inv) inv("settings_set", { settings }).catch(() => {});
+    } catch (e) {}
     apply();
   }
 
@@ -291,6 +299,9 @@
   });
 
   apply();
+  // Fokus otomatis cuma di perangkat pointer halus (desktop); di HP jangan
+  // sampai keyboard langsung nongol pas halaman awal dibuka.
+  if (window.matchMedia && matchMedia("(pointer:fine)").matches) $("q").focus();
 </script>
 </body>
 </html>

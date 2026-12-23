@@ -41,8 +41,14 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   `Alt+←/→` back/forward.
 
 Catatan Android: multi-webview belum didukung Tauri di mobile, jadi versi APK
-sementara satu halaman (halaman awal + link cepat). Fitur tab/tema/bookmark/
-sleeping penuh di versi Windows.
+satu webview tanpa multi-tab/bookmark/sleeping. Address bar tetap ada: bar
+overlay ala Chrome (back, forward, reload, home, kolom alamat/pencarian)
+disuntikkan ke setiap halaman, bisa disembunyikan lewat tombol chevron di
+kanan bar dan dimunculkan lagi dari tombol kecil di pojok kanan atas. Tema,
+warna aksen, dan latar halaman awal tetap bisa diganti dan tersimpan.
+Keterbatasan overlay: di situs yang sangat agresif mengubah DOM, bar bisa
+berkedip sesaat sebelum dipasang ulang; header fixed milik situs bisa
+tertutup bar (sembunyikan bar kalau mengganggu).
 
 ## Download
 
