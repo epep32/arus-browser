@@ -1,70 +1,212 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Arus</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root, [data-theme="dark"] {
+    --bg:#0d1522; --bg2:#132035; --tab:#1a2c47; --tab-active:#22405f;
+    --text:#e8f1fb; --muted:#8fa9c4; --accent:#22aed8; --border:#24425f;
+    --input:rgba(255,255,255,.08);
+  }
+  [data-theme="light"] {
+    --bg:#eef2f7; --bg2:#ffffff; --tab:#dde6f0; --tab-active:#ffffff;
+    --text:#16283d; --muted:#5b728c; --accent:#0e86b4; --border:#c3d2e2;
+    --input:#ffffff;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
   body {
-    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
-    background: linear-gradient(160deg, #0b1220 0%, #10233f 55%, #0e3a4d 100%);
-    color: #e8f1fb; min-height: 100vh;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px; text-align: center;
+    font-family:system-ui,"Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--text);
+    height:118px; overflow:hidden; user-select:none;
+    display:flex; flex-direction:column;
   }
-  .logo { font-size: 72px; line-height: 1; }
-  h1 { font-size: 44px; letter-spacing: 6px; margin: 10px 0 4px; font-weight: 700; }
-  p.tag { color: #9db8d2; margin-bottom: 34px; font-size: 15px; }
-  form { width: min(620px, 100%); display: flex; gap: 10px; }
-  input {
-    flex: 1; padding: 16px 20px; font-size: 17px; border-radius: 999px;
-    border: 1px solid #2c4a6b; background: rgba(255,255,255,.08); color: #fff; outline: none;
+  #tabs {
+    display:flex; align-items:flex-end; gap:4px; padding:6px 8px 0;
+    overflow-x:auto; scrollbar-width:none; min-height:36px;
   }
-  input:focus { border-color: #38b6d3; background: rgba(255,255,255,.13); }
-  input::placeholder { color: #7e97b0; }
-  button {
-    padding: 16px 26px; font-size: 16px; border: none; border-radius: 999px;
-    background: #1899c2; color: #fff; cursor: pointer; font-weight: 600;
+  #tabs::-webkit-scrollbar { display:none; }
+  .tab {
+    display:flex; align-items:center; gap:6px; max-width:200px; min-width:110px;
+    padding:7px 10px; border-radius:10px 10px 0 0; background:var(--tab);
+    color:var(--muted); font-size:13px; cursor:pointer; white-space:nowrap;
   }
-  button:hover { background: #22aed8; }
-  .links { margin-top: 34px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-  .links a {
-    color: #cfe4f5; text-decoration: none; padding: 10px 18px; border-radius: 999px;
-    background: rgba(255,255,255,.07); border: 1px solid #24425f; font-size: 14px;
+  .tab.active { background:var(--tab-active); color:var(--text); }
+  .tab .title { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .tab.sleeping .title { opacity:.55; font-style:italic; }
+  .tab .zzz { font-size:11px; }
+  .tab .close { border:none; background:none; color:inherit; cursor:pointer;
+    font-size:14px; line-height:1; padding:2px 4px; border-radius:6px; }
+  .tab .close:hover { background:rgba(127,127,127,.25); }
+  #newtab {
+    border:none; background:none; color:var(--muted); font-size:20px;
+    cursor:pointer; padding:2px 10px; line-height:1;
   }
-  .links a:hover { background: rgba(255,255,255,.15); }
-  footer { position: fixed; bottom: 18px; color: #5f7c96; font-size: 12px; }
+  #newtab:hover { color:var(--accent); }
+  #toolbar {
+    display:flex; align-items:center; gap:6px; padding:7px 10px;
+    background:var(--bg2); border-top:1px solid var(--border);
+  }
+  .btn {
+    border:none; background:none; color:var(--text); font-size:17px;
+    width:34px; height:34px; border-radius:50%; cursor:pointer; flex:none;
+  }
+  .btn:hover { background:rgba(127,127,127,.2); }
+  #addr {
+    flex:1; padding:9px 16px; font-size:14px; border-radius:999px;
+    border:1px solid var(--border); background:var(--input);
+    color:var(--text); outline:none; min-width:0;
+  }
+  #addr:focus { border-color:var(--accent); }
+  #bookmarks {
+    display:flex; align-items:center; gap:6px; padding:4px 10px 7px;
+    background:var(--bg2); overflow-x:auto; scrollbar-width:none; min-height:30px;
+  }
+  #bookmarks::-webkit-scrollbar { display:none; }
+  .bm {
+    display:flex; align-items:center; gap:5px; flex:none; cursor:pointer;
+    padding:4px 10px; border-radius:999px; font-size:12px;
+    border:1px solid var(--border); color:var(--muted); background:none;
+  }
+  .bm:hover { color:var(--text); border-color:var(--accent); }
+  .bm .del { border:none; background:none; color:inherit; cursor:pointer; font-size:12px; }
+  .bm-empty { font-size:12px; color:var(--muted); }
 </style>
 </head>
 <body>
-  <div class="logo">🌊</div>
-  <h1>ARUS</h1>
-  <p class="tag">browser ringan, shell rust, engine chromium</p>
-  <form id="go">
-    <input id="q" type="text" placeholder="ketik alamat atau kata kunci, lalu enter" autofocus autocomplete="off">
-    <button type="submit">gas</button>
-  </form>
-  <div class="links">
-    <a href="https://id.wikipedia.org">wikipedia</a>
-    <a href="https://www.youtube.com">youtube</a>
-    <a href="https://github.com">github</a>
-    <a href="https://open.spotify.com">spotify</a>
+  <div id="tabs"></div>
+  <div id="toolbar">
+    <button class="btn" id="back" title="back (alt+←)">←</button>
+    <button class="btn" id="forward" title="forward (alt+→)">→</button>
+    <button class="btn" id="reload" title="reload (ctrl+r)">↻</button>
+    <button class="btn" id="home" title="halaman awal">⌂</button>
+    <input id="addr" type="text" placeholder="ketik alamat atau kata kunci, lalu enter"
+           autocomplete="off" spellcheck="false">
+    <button class="btn" id="star" title="bookmark halaman ini">☆</button>
+    <button class="btn" id="theme" title="ganti tema terang/gelap">☀</button>
   </div>
-  <footer>ctrl+l alamat · alt+←/→ back/forward · ctrl+r reload</footer>
+  <div id="bookmarks"></div>
 <script>
-  function tujuan(teks) {
-    teks = teks.trim();
-    if (!teks) return null;
-    if (/^https?:\/\//i.test(teks)) return teks;
-    if (!/\s/.test(teks) && /\./.test(teks)) return "https://" + teks;
-    return "https://www.google.com/search?q=" + encodeURIComponent(teks);
+  const invoke = window.__TAURI__.core.invoke;
+  const listen = window.__TAURI__.event.listen;
+  let tabs = [];
+  let bookmarks = [];
+  const $ = (id) => document.getElementById(id);
+
+  function activeTab() { return tabs.find(t => t.active); }
+
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    for (const t of tabs) {
+      const el = document.createElement("div");
+      el.className = "tab" + (t.active ? " active" : "") + (t.sleeping ? " sleeping" : "");
+      el.title = t.url + (t.sleeping ? " (tidur, klik buat bangun)" : "");
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = t.title;
+      el.appendChild(title);
+      if (t.sleeping) {
+        const z = document.createElement("span");
+        z.className = "zzz"; z.textContent = "💤";
+        el.appendChild(z);
+      }
+      const close = document.createElement("button");
+      close.className = "close"; close.textContent = "×";
+      close.onclick = (e) => { e.stopPropagation(); invoke("tab_close", { id: t.id }).then(setTabs); };
+      el.appendChild(close);
+      el.onclick = () => { if (!t.active) invoke("tab_activate", { id: t.id }).then(setTabs); };
+      box.appendChild(el);
+    }
+    const plus = document.createElement("button");
+    plus.id = "newtab"; plus.textContent = "+"; plus.title = "tab baru (ctrl+t)";
+    plus.onclick = () => invoke("tab_new", {}).then(setTabs);
+    box.appendChild(plus);
+    const a = activeTab();
+    if (a && document.activeElement !== $("addr")) {
+      $("addr").value = a.url === "arus://home" ? "" : a.url;
+    }
+    renderStar();
   }
-  document.getElementById("go").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var url = tujuan(document.getElementById("q").value);
-    if (url) window.location.href = url;
+
+  function setTabs(list) { if (Array.isArray(list)) { tabs = list; renderTabs(); } }
+
+  function renderBookmarks() {
+    const box = $("bookmarks");
+    box.innerHTML = "";
+    if (!bookmarks.length) {
+      const s = document.createElement("span");
+      s.className = "bm-empty";
+      s.textContent = "belum ada bookmark — klik ☆ buat simpan halaman ini";
+      box.appendChild(s);
+      return;
+    }
+    for (const b of bookmarks) {
+      const el = document.createElement("button");
+      el.className = "bm"; el.title = b.url;
+      const label = document.createElement("span");
+      label.textContent = "★ " + b.title;
+      el.appendChild(label);
+      const del = document.createElement("span");
+      del.className = "del"; del.textContent = "×"; del.title = "hapus bookmark";
+      del.onclick = (e) => {
+        e.stopPropagation();
+        invoke("bookmark_remove", { url: b.url }).then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+      };
+      el.appendChild(del);
+      el.onclick = () => invoke("tab_navigate", { input: b.url }).then(setTabs);
+      box.appendChild(el);
+    }
+  }
+
+  function renderStar() {
+    const a = activeTab();
+    const saved = a && bookmarks.some(b => b.url === a.url);
+    $("star").textContent = saved ? "★" : "☆";
+    $("star").style.color = saved ? "#f5b301" : "";
+  }
+
+  $("back").onclick = () => invoke("tab_back");
+  $("forward").onclick = () => invoke("tab_forward");
+  $("reload").onclick = () => invoke("tab_reload");
+  $("home").onclick = () => invoke("tab_navigate", { input: "arus://home" }).then(setTabs);
+  $("addr").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      invoke("tab_navigate", { input: $("addr").value }).then(setTabs);
+      $("addr").blur();
+    }
   });
+  $("star").onclick = () => {
+    const a = activeTab();
+    if (!a || a.url === "arus://home") return;
+    if (bookmarks.some(b => b.url === a.url)) {
+      invoke("bookmark_remove", { url: a.url }).then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+    } else {
+      invoke("bookmark_add", { title: a.title, url: a.url }).then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+    }
+  };
+  $("theme").onclick = () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    $("theme").textContent = next === "dark" ? "☀" : "☾";
+    invoke("theme_set", { theme: next });
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === "t") { e.preventDefault(); invoke("tab_new", {}).then(setTabs); }
+    if (e.ctrlKey && e.key.toLowerCase() === "l") { e.preventDefault(); $("addr").focus(); $("addr").select(); }
+    if (e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); invoke("tab_reload"); }
+    if (e.altKey && e.key === "ArrowLeft") invoke("tab_back");
+    if (e.altKey && e.key === "ArrowRight") invoke("tab_forward");
+  });
+
+  listen("arus-state", (e) => setTabs(e.payload));
+  invoke("theme_get").then(theme => {
+    document.documentElement.dataset.theme = theme;
+    $("theme").textContent = theme === "dark" ? "☀" : "☾";
+  });
+  invoke("bookmark_list").then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+  invoke("tab_list").then(setTabs);
 </script>
 </body>
 </html>

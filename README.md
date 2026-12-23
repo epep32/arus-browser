@@ -10,19 +10,32 @@ sekelas Google, butuh puluhan GB source dan mesin build khusus. Yang dipakai Aru
 - **Windows:** WebView2, engine resmi Microsoft yang berbasis **Chromium** (sama kayak Edge).
 - **Android:** Android System WebView, juga berbasis **Chromium** (sama kayak Chrome di HP).
 
-Jadi halaman web dirender engine Chromium beneran, sedangkan jendela, toolbar, dan
+Jadi halaman web dirender engine Chromium beneran, sedangkan jendela, tab, toolbar, dan
 logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratusan MB.
 
 ## Fitur
 
-- Halaman awal dengan kolom alamat/pencarian
-- Toolbar melayang di setiap halaman: back, forward, reload, home, kolom alamat
-- Ketik alamat (`wikipedia.org`) atau kata kunci pencarian, dua-duanya bisa
-- Shortcut keyboard:
-  - `Ctrl+L` / `Ctrl+K` — fokus ke kolom alamat
-  - `Alt+←` / `Alt+→` — back / forward
-  - `Ctrl+R` / `F5` — reload
-  - `Ctrl+T` — kembali ke halaman awal
+- **Multi-tab** — tab bar di atas, tombol `+` / `Ctrl+T` buat tab baru, `×` buat nutup.
+- **Toolbar** — back, forward, reload, home, dan address bar yang nerima URL
+  (`wikipedia.org`) maupun kata kunci pencarian.
+- **Tema dark/light** — tombol ☀/☾ di toolbar, pilihan tersimpan permanen.
+- **Bookmark** — klik ☆ buat simpan halaman, ★ lagi buat hapus; bookmark tampil di
+  bookmark bar dan tersimpan di `bookmarks.json` di folder data aplikasi, jadi
+  nggak hilang pas browser ditutup.
+- **Tab sleeping hemat RAM** — tab yang tidak aktif selama 5 menit webview-nya
+  di-unload total (RAM dibebaskan), tab-nya ditandai 💤; klik tab-nya, halaman
+  di-load ulang dari URL terakhir. Durasi bisa diubah lewat env `ARUS_SLEEP_SECS`.
+- **WebView2 irit memori (Windows)** — Arus memasang argumen Chromium hemat lewat
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` sebelum jalan: background networking,
+  sync, ekstensi, component update, dan fitur Translate/MediaRouter dimatikan,
+  cache dibatasi, proses renderer dibatasi 4, heap JS dibatasi 512 MB.
+  Kalau env itu sudah kamu set sendiri, Arus tidak menimpanya.
+- Shortcut: `Ctrl+T` tab baru · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
+  `Alt+←/→` back/forward.
+
+Catatan Android: multi-webview belum didukung Tauri di mobile, jadi versi APK
+sementara satu halaman (halaman awal + link cepat). Fitur tab/tema/bookmark/
+sleeping penuh di versi Windows.
 
 ## Download
 
@@ -42,6 +55,7 @@ sudah terpasang bawaan. Kalau belum, unduh gratis dari Microsoft.
 Butuh Rust, Node.js, dan (buat Android) Java 17 + Android SDK/NDK.
 
 ```bash
+python scripts/make_icon.py  # bikin icons/icon.png + icon.ico
 npm install
 npm run tauri build          # Windows: .exe di src-tauri/target/release/
 npm run tauri android init   # sekali saja
@@ -50,7 +64,8 @@ npm run tauri android build --debug --apk
 
 ## Struktur
 
-- `src/` — halaman awal (HTML/CSS/JS)
-- `src-tauri/src/lib.rs` — shell Rust, bikin jendela dan nyuntik toolbar
-- `src-tauri/src/toolbar.js` — toolbar melayang yang muncul di tiap halaman
+- `src/index.html` — strip UI: tab bar, toolbar, bookmark bar, tema
+- `src/start.html` — halaman awal tiap tab baru
+- `src-tauri/src/lib.rs` — shell Rust: multi-tab webview, bookmark JSON,
+  tema, tab sleeping, argumen WebView2
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release

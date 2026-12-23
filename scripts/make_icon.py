@@ -45,3 +45,12 @@ os.makedirs(os.path.dirname(tujuan), exist_ok=True)
 with open(tujuan, "wb") as f:
     f.write(png)
 print("ikon ditulis:", os.path.normpath(tujuan), len(png), "byte")
+
+# Ikon .ico buat Windows (tauri-build membutuhkannya): ICO berisi PNG yang sama.
+ico = struct.pack("<HHH", 0, 1, 1)
+ico += struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 6 + 16)
+ico += png
+tujuan_ico = os.path.join(os.path.dirname(tujuan), "icon.ico")
+with open(tujuan_ico, "wb") as f:
+    f.write(ico)
+print("ikon ico ditulis:", os.path.normpath(tujuan_ico), len(ico), "byte")
