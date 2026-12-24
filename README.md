@@ -138,3 +138,14 @@ npm run tauri android build --debug --apk
 - `src-tauri/src/lib.rs` — shell Rust: multi-tab webview, bookmark JSON,
   tema, tab sleeping, argumen WebView2
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release
+
+## Lisensi
+
+Arus Browser adalah perangkat lunak open source berlisensi
+[MIT](LICENSE) — bebas dipakai, diubah, dan disebar ulang, asal
+pemberitahuan copyright dan lisensinya tetap disertakan.
+
+Catatan: lisensi MIT itu berlaku buat kode Arus sendiri. Engine yang
+dipakai buat merender halaman web bukan bagian dari Arus: WebView2
+adalah milik Microsoft dan Android System WebView adalah milik Google,
+masing-masing tunduk pada ketentuan lisensinya sendiri.
