@@ -6,12 +6,12 @@
 <title>Arus.</title>
 <style>
   :root, [data-theme="dark"] {
-    --bg:#202124; --text:#e8eaed; --muted:#9aa0a6; --surface:#303134;
-    --toolbar:#35363a; --tabbar:#202124; --hover:rgba(232,234,237,.10);
+    --bg:#1b1c20; --text:#e8eaed; --muted:#9aa0a6; --surface:#2c2d33;
+    --toolbar:#1b1c20; --tabbar:#1b1c20; --hover:rgba(232,234,237,.10);
     --border:#4a4c4f; --accent:#4cc3cf; --on-accent:#062a2e;
     --ember:#f5a65b; --ember-border:#8a4b12; --ember-bg:#9a4a08;
-    --tile:#303134; --panel:#292a2d;
-    --omnibox:#202124; --shadow:0 1px 6px rgba(0,0,0,.45);
+    --tile:#2c2d33; --panel:#24252b;
+    --omnibox:#303138; --shadow:0 1px 6px rgba(0,0,0,.45);
   }
   [data-theme="light"] {
     --bg:#ffffff; --text:#1f1f1f; --muted:#5f6368; --surface:#ffffff;
@@ -451,6 +451,180 @@
     #toolbar { padding:6px 4px; }
     #omnibox { padding:0 10px; }
   }
+
+  /* ---------- pola chrome android, ciri arus ---------- */
+  #tabstrip { display:none !important; }
+  #toolbar { padding:10px 12px 6px; gap:6px; }
+  #omnibox { height:52px; border-radius:999px; padding:0 18px; }
+  #addr { font-size:16px; }
+  #bookmarks { padding:4px 12px 8px; }
+  #bottombar {
+    flex:none; display:flex; align-items:center; justify-content:space-around;
+    background:var(--toolbar); border-top:1px solid var(--border);
+    padding:6px 10px calc(6px + env(safe-area-inset-bottom));
+    position:relative; z-index:5;
+  }
+  #bottombar .bbtn {
+    border:none; background:none; color:var(--text); cursor:pointer;
+    width:56px; height:46px; border-radius:14px; font-family:inherit;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #bottombar .bbtn:active { background:var(--hover); }
+  #bottombar .bbtn svg { width:25px; height:25px; }
+  #bottombar #bb-new svg { width:29px; height:29px; }
+  #bb-tabcount {
+    border:2px solid var(--text); border-radius:9px; min-width:27px; height:27px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:700; padding:0 4px;
+  }
+  #home { padding:7vh 18px 28px; }
+  #home h1 { font-size:64px; font-weight:600; letter-spacing:-1px; }
+  #search { height:58px; border-radius:999px; padding:0 22px; border:none;
+    background:var(--omnibox); box-shadow:none; }
+  #q { font-size:17px; }
+  .home-actions { display:flex; gap:12px; width:min(584px,100%); margin:16px auto 0; }
+  .home-actions button {
+    flex:1; height:54px; border:none; border-radius:999px; cursor:pointer;
+    background:var(--surface); color:var(--text); font-family:inherit;
+    font-size:16px; font-weight:600; display:flex; align-items:center;
+    justify-content:center; gap:9px;
+  }
+  .home-actions button:active { background:var(--hover); }
+  .home-actions svg { width:21px; height:21px; }
+  .home-actions #home-private { color:var(--ember); }
+  .home-card {
+    width:min(584px,100%); margin:18px auto 0; text-align:left;
+    background:var(--panel); border-radius:26px; padding:18px 14px 12px;
+  }
+  .home-card h3 { font-size:13px; color:var(--muted); font-weight:600;
+    margin:0 8px 6px; }
+  #home .tiles { margin-top:2px; display:grid; grid-template-columns:repeat(4,1fr); }
+  #home .tile { width:auto; }
+  .recent-item {
+    display:flex; align-items:center; gap:13px; width:100%; padding:11px 8px;
+    border:none; background:none; color:var(--text); font-family:inherit;
+    text-align:left; cursor:pointer; border-radius:14px;
+  }
+  .recent-item:active { background:var(--hover); }
+  .recent-item .fav { flex:none; width:42px; height:42px; border-radius:50%;
+    background:var(--tile); color:var(--accent); display:flex; align-items:center;
+    justify-content:center; font-size:17px; font-weight:600; }
+  .recent-item .meta { flex:1; min-width:0; }
+  .recent-item .t { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .recent-item .u { font-size:12.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #customize-btn { display:none !important; }
+  #toast { bottom:92px; }
+  /* menu sheet */
+  #menu {
+    position:fixed; top:auto; right:8px; bottom:calc(70px + env(safe-area-inset-bottom));
+    width:min(372px,94vw); max-height:80vh; overflow-y:auto;
+    border-radius:26px; padding:10px 8px 14px; z-index:36;
+  }
+  .menu-icons { display:flex; justify-content:space-around; padding:6px 2px 12px;
+    border-bottom:1px solid var(--border); margin-bottom:8px; }
+  .menu-icons button {
+    width:52px; height:52px; border:none; border-radius:50%; cursor:pointer;
+    background:var(--surface); color:var(--text);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .menu-icons button:active { background:var(--hover); }
+  .menu-icons button:disabled { opacity:.35; }
+  .menu-icons svg { width:23px; height:23px; }
+  .menu-icons #menu-star.saved { color:#f9ab00; }
+  .menu-item { padding:13px 14px; font-size:16px; border-radius:14px; gap:16px; }
+  .menu-item svg { width:23px; height:23px; color:var(--text); }
+  .menu-sep { height:1px; background:var(--border); margin:8px 14px; }
+  /* tab grid */
+  #tabgrid {
+    position:fixed; inset:0; z-index:39; display:none; flex-direction:column;
+    background:var(--bg); color:var(--text);
+  }
+  #tabgrid.open { display:flex; }
+  .tg-head { display:flex; align-items:center; gap:10px; padding:14px 14px 8px; }
+  .tg-head .spacer { flex:1; }
+  .tg-btn {
+    width:50px; height:50px; border:none; border-radius:16px; cursor:pointer;
+    background:var(--surface); color:var(--text); font-size:24px;
+    display:flex; align-items:center; justify-content:center; font-family:inherit;
+  }
+  .tg-btn.plain { background:none; }
+  .tg-btn svg { width:24px; height:24px; }
+  #tabgrid-search {
+    margin:4px 16px 12px; padding:15px 20px; border:none; border-radius:999px;
+    background:var(--surface); color:var(--text); font-size:16px;
+    outline:none; font-family:inherit;
+  }
+  #tabgrid-search::placeholder { color:var(--muted); }
+  #tabgrid-body { flex:1; overflow-y:auto; padding:2px 14px 24px; }
+  #tabgrid-body h3 { font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); margin:10px 4px; }
+  .tg-favs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-bottom:4px; }
+  .tg-favs::-webkit-scrollbar { display:none; }
+  .tg-cards { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .tg-card {
+    background:var(--surface); border-radius:22px; overflow:hidden; cursor:pointer;
+    border:2px solid transparent; text-align:left; font-family:inherit; color:var(--text);
+    padding:0; display:block; width:100%;
+  }
+  .tg-card.active { background:var(--accent); color:var(--on-accent); }
+  .tg-card-head { display:flex; align-items:center; gap:8px; padding:12px 8px 10px 14px; }
+  .tg-card-head .fav { flex:none; width:26px; height:26px; border-radius:50%;
+    background:var(--tile); color:var(--accent); display:flex; align-items:center;
+    justify-content:center; font-size:13px; font-weight:700; }
+  .tg-card.active .fav { background:rgba(0,0,0,.18); color:inherit; }
+  .tg-card.private .fav { background:var(--ember-bg); color:#fff; }
+  .tg-card-head .t { flex:1; min-width:0; font-size:15px; font-weight:600;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tg-card-head .x { flex:none; border:none; background:none; color:inherit;
+    width:34px; height:34px; border-radius:50%; font-size:19px; cursor:pointer; }
+  .tg-thumb {
+    margin:0 8px 8px; height:150px; border-radius:16px; background:var(--bg);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:8px; color:var(--muted); padding:12px; text-align:center;
+  }
+  .tg-card.active .tg-thumb { background:rgba(0,0,0,.16); color:inherit; }
+  .tg-thumb .big { font-size:44px; font-weight:600; color:var(--accent); }
+  .tg-card.active .tg-thumb .big { color:inherit; }
+  .tg-thumb .host { font-size:12.5px; max-width:100%; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; }
+  .tg-card .priv-badge { margin:0 14px 12px; }
+  /* pengaturan kartu */
+  #panel { width:min(560px,100vw); z-index:41; padding:0 0 28px; border-left:none; }
+  .set-head { display:flex; align-items:center; gap:8px; padding:16px 14px 6px; }
+  .set-head h2 { flex:1; font-size:23px; font-weight:500; margin:0; }
+  .set-head button { width:44px; height:44px; border:none; background:none;
+    color:var(--text); border-radius:50%; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; }
+  .set-head button svg { width:24px; height:24px; }
+  #panel .sub { padding:0 20px; }
+  #panel .arus-flow { margin:8px 20px 4px; width:calc(100% - 40px); }
+  #settings-search {
+    display:block; width:calc(100% - 32px); margin:14px 16px 6px;
+    padding:16px 20px 16px 52px; border:none; border-radius:999px;
+    background:var(--surface); color:var(--text); font-size:16px;
+    outline:none; font-family:inherit;
+  }
+  #settings-search::placeholder { color:var(--muted); }
+  .set-nav { display:block; margin:12px 16px; }
+  .set-nav button {
+    display:block; width:100%; text-align:left; padding:19px 20px;
+    border:none; border-radius:22px; background:var(--surface);
+    color:var(--text); margin-bottom:3px; font-size:17px;
+  }
+  .set-nav button .hint { display:block; font-size:13px; color:var(--muted); margin-top:3px; }
+  .set-nav button.selected { background:var(--surface); color:var(--text); font-weight:400; }
+  .set-cat { padding:4px 20px 8px; }
+  #panel[data-view="list"] .set-cat { display:none !important; }
+  #panel[data-view="cat"] .set-nav { display:none; }
+  #panel.searching .set-nav { display:none; }
+  #panel.searching .set-cat { display:block !important; }
+  #set-back-cat { margin:8px 16px 0; }
+  #panel[data-view="list"]:not(.searching) #set-back-cat { display:none; }
+
+  #panel-close { position:static; }
+  #panel .arus-flow { display:none; }
+  .tg-thumb .big svg { width:46px; height:46px; }
+  .tg-card-head .x svg { width:17px; height:17px; vertical-align:-3px; }
 </style>
 </head>
 <body>
@@ -472,21 +646,54 @@
     <div id="progress"><div class="bar" id="progressbar"></div></div>
     <div id="bookmarks"></div>
     <div id="menu">
+      <div class="menu-icons">
+        <button id="menu-back" title="kembali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+        <button id="menu-forward" title="maju"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+        <button id="menu-star" title="bookmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+        <button id="menu-download" title="download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg></button>
+        <button id="menu-reload" title="muat ulang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
+      </div>
+      <button class="menu-item" id="menu-newtab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 9v6M9 12h6"/></svg>
+        <span>tab baru</span>
+      </button>
       <button class="menu-item" id="menu-private">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3-2 4.5-2 7a4 4 0 0 0 8 0c0-1.5-.5-2.5-1.5-4C15 7.5 13 6 12 3z"/><path d="M12 21a6 6 0 0 1-6-6c0-2 1-3.5 2-5"/></svg>
         <span>tab privat (ember)<span class="hint">tutup sendiri setelah durasi habis</span></span>
       </button>
+      <button class="menu-item" id="menu-group">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+        <span>tab &amp; favorit<span class="hint">grid tab, pin favorit</span></span>
+      </button>
+      <div class="menu-sep"></div>
       <button class="menu-item" id="menu-history">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
         <span>riwayat</span>
+      </button>
+      <button class="menu-item" id="menu-clear">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        <span>hapus data penjelajahan<span class="hint">riwayat lokal di hp ini</span></span>
+      </button>
+      <button class="menu-item" id="menu-downloads">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+        <span>download<span class="hint">diteruskan ke aplikasi luar</span></span>
+      </button>
+      <button class="menu-item" id="menu-bookmarks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>
+        <span>bookmark</span>
       </button>
       <button class="menu-item" id="menu-translate">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9M8.5 3v2c0 4-2.5 7.5-5 9.5M6 8.5c1.5 3 4.5 5.5 7.5 6.5"/><path d="m13 21 4.5-10L22 21M14.8 17h5.4"/></svg>
         <span>terjemahkan halaman<span class="hint">ke bahasa indonesia, lewat google translate</span></span>
       </button>
+      <div class="menu-sep"></div>
       <button class="menu-item" id="menu-customize">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg>
-        <span>pengaturan<span class="hint">umum, tampilan, privasi, tentang</span></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+        <span>pengaturan</span>
+      </button>
+      <button class="menu-item" id="menu-home-customize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5z"/></svg>
+        <span>sesuaikan halaman awal</span>
       </button>
     </div>
   </div>
@@ -499,34 +706,75 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="q" type="text" placeholder="telusuri google atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
     </form>
-    <div class="tiles" id="tiles"></div>
+    <div class="home-actions">
+      <button id="home-private"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3-2 4.5-2 7a4 4 0 0 0 8 0c0-1.5-.5-2.5-1.5-4C15 7.5 13 6 12 3z"/><path d="M12 21a6 6 0 0 1-6-6c0-2 1-3.5 2-5"/></svg>tab privat</button>
+      <button id="home-customize"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg>sesuaikan</button>
+    </div>
+    <section class="home-card" id="shortcut-card">
+      <h3>shortcut</h3>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <section class="home-card" id="recent-card" style="display:none">
+      <h3>terakhir dibuka</h3>
+      <div id="recent-list"></div>
+    </section>
   </main>
+  <nav id="bottombar">
+    <button class="bbtn" id="bb-home" title="halaman awal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></button>
+    <button class="bbtn" id="bb-new" title="tab baru"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="bbtn" id="bb-tabs" title="daftar tab"><span id="bb-tabcount">1</span></button>
+    <button class="bbtn" id="bb-more" title="lainnya"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
+  </nav>
   <button id="customize-btn">sesuaikan arus</button>
 
-  <aside id="panel">
-    <button id="panel-close" title="tutup">×</button>
-    <h2>pengaturan<span class="dot">.</span></h2>
+  <section id="tabgrid" aria-label="daftar tab">
+    <div class="tg-head">
+      <button class="tg-btn" id="tg-new" title="tab baru">+</button>
+      <span class="spacer"></span>
+      <button class="tg-btn plain" id="tg-close" title="tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <input id="tabgrid-search" type="text" placeholder="telusuri tab" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="tabgrid-body"></div>
+  </section>
+
+  <div class="overlay" id="bookmarks-overlay">
+    <div class="sheet">
+      <div class="hist-head">
+        <h2>bookmark</h2>
+        <button class="tbtn" id="bookmarks-close" title="tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div id="bookmarks-list"></div>
+    </div>
+  </div>
+
+  <aside id="panel" data-view="list">
+    <div class="set-head">
+      <button id="panel-close" title="kembali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <h2>pengaturan<span class="dot">.</span></h2>
+    </div>
     <p class="sub">tersimpan di hp ini.</p>
+    <input id="settings-search" type="text" placeholder="telusuri setelan" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn-ghost" id="set-back-cat">semua kategori</button>
     <svg class="arus-flow" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9C42 2 72 14 112 7S182 2 218 8"/><path class="flow-soft" d="M2 12.5C52 6.5 92 13.5 132 10S192 6 218 11"/></svg>
     <nav class="set-nav" id="set-nav">
-      <button data-cat="umum" class="selected">umum</button>
-      <button data-cat="tampilan">tampilan</button>
-      <button data-cat="privasi">privasi</button>
-      <button data-cat="tentang">tentang</button>
+      <button data-cat="umum" class="selected">umum<span class="hint">toolbar, bookmark, shortcut, perkenalan</span></button>
+      <button data-cat="tampilan">tampilan<span class="hint">tema, preset, aksen teal arus, latar</span></button>
+      <button data-cat="privasi">privasi &amp; keamanan<span class="hint">adblock, riwayat, sesi, dns</span></button>
+      <button data-cat="tentang">tentang arus<span class="hint">versi dan isi browser ini</span></button>
     </nav>
 
     <section class="set-cat active" data-cat="umum">
       <h3>toolbar</h3>
-      <label class="toggle-row"><span class="lbl">strip tab di atas
-        <span class="hint">dimatikan pun tab tetap bisa dibuka dari tombol angka tab / geser tepi kiri.</span></span>
+      <label class="toggle-row"><span class="lbl">bilah bawah
+        <span class="hint">home, tab baru, jumlah tab, menu. dimatikan pun menu tetap ada di kanan kolom alamat.</span></span>
         <input type="checkbox" id="tb-tabstrip"><span class="switch"></span></label>
-      <label class="toggle-row"><span class="lbl">tombol kembali</span>
+      <label class="toggle-row"><span class="lbl">tombol kembali di menu</span>
         <input type="checkbox" id="tb-back"><span class="switch"></span></label>
-      <label class="toggle-row"><span class="lbl">tombol maju</span>
+      <label class="toggle-row"><span class="lbl">tombol maju di menu</span>
         <input type="checkbox" id="tb-forward"><span class="switch"></span></label>
-      <label class="toggle-row"><span class="lbl">tombol muat ulang</span>
+      <label class="toggle-row"><span class="lbl">tombol muat ulang di menu</span>
         <input type="checkbox" id="tb-reload"><span class="switch"></span></label>
-      <label class="toggle-row"><span class="lbl">tombol halaman awal</span>
+      <label class="toggle-row"><span class="lbl">tombol halaman awal di bilah bawah</span>
         <input type="checkbox" id="tb-home"><span class="switch"></span></label>
       <label class="toggle-row"><span class="lbl">tombol bookmark (bintang)</span>
         <input type="checkbox" id="tb-star"><span class="switch"></span></label>
@@ -542,9 +790,8 @@
         <button class="btn-ghost" id="shortcuts-reset">kembalikan shortcut bawaan</button>
       </div>
       <div class="note">
-        <b>tab ala arc:</b> tombol angka di toolbar (atau geser dari tepi
-        kiri layar) membuka drawer daftar tab vertikal. ikon pin di baris
-        tab menyimpannya jadi <b>favorit</b> di bagian atas drawer.
+        <b>tab:</b> tombol jumlah tab di bilah bawah membuka grid kartu tab.
+        ikon pin di kartu menyimpannya jadi <b>favorit</b> di bagian atas grid.
         shortcut di halaman awal bisa ditambah lewat tile <b>+ tambah</b>
         dan diedit lewat ikon pensil di pojok tile.
       </div>
@@ -620,16 +867,16 @@
       <p class="sub">browser ringan, engine chromium (webview android).
       versi shell 0.2.0.</p>
       <div class="note">
-        <b>yang ada di versi hp ini:</b> multi-tab webview native, drawer
-        tab vertikal + favorit ter-pin, tab privat berhitung mundur,
+        <b>yang ada di versi hp ini:</b> multi-tab webview native, grid
+        tab kartu + favorit ter-pin, tab privat berhitung mundur,
         blokir iklan &amp; tracker, riwayat lokal, pulihkan sesi, preset
         tema, terjemahkan halaman, impor bookmark chrome, dan shortcut
         halaman awal yang bisa diedit.
       </div>
       <div class="note">
         sidebar permanen ala arc desktop tidak dipakai di hp: layarnya
-        sempit, jadi daftar tab vertikalnya berupa drawer yang digeser
-        masuk saat dibutuhkan, bukan kolom tetap yang makan lebar halaman.
+        sempit, jadi daftar tabnya berupa grid kartu ala chrome android,
+        dibuka dari bilah bawah saat dibutuhkan.
       </div>
     </section>
   </aside>
@@ -823,12 +1070,23 @@
       seg[i].classList.toggle("selected", seg[i].dataset.theme === settings.theme);
     }
     var tb = settings.toolbar;
-    $("tabstrip").style.display = tb.tabstrip ? "" : "none";
-    $("back").style.display = tb.back ? "" : "none";
-    $("forward").style.display = tb.forward ? "" : "none";
-    $("reload").style.display = tb.reload ? "" : "none";
-    $("homebtn").style.display = tb.home ? "" : "none";
+    // pola chrome android: omnibox di atas, navigasi di bilah bawah.
+    // tombol lama di toolbar atas disembunyikan, fungsinya pindah
+    // ke bilah bawah + baris ikon menu.
+    $("tabstrip").style.display = "none";
+    $("back").style.display = "none";
+    $("forward").style.display = "none";
+    $("reload").style.display = "none";
+    $("homebtn").style.display = "none";
+    $("tabbtn").style.display = "none";
+    $("more").style.display = tb.tabstrip ? "none" : "";
+    $("bottombar").style.display = tb.tabstrip ? "" : "none";
+    $("menu-back").style.display = tb.back ? "" : "none";
+    $("menu-forward").style.display = tb.forward ? "" : "none";
+    $("menu-reload").style.display = tb.reload ? "" : "none";
+    $("bb-home").style.display = tb.home ? "" : "none";
     $("star").style.display = tb.star ? "" : "none";
+    updateInset();
     renderBookmarks();
     markSwatches();
     markPresets();
@@ -1008,6 +1266,7 @@
       if (historyItems.length > 500) historyItems.length = 500;
     }
     saveHistory();
+    renderRecent();
   }
 
   /* ---------- sesi: simpan tab biasa, pulihkan saat mulai ---------- */
@@ -1128,7 +1387,9 @@
     plus.onclick = function () { createTab(""); };
     box.appendChild(plus);
     $("tabcount").textContent = tabs.length;
+    $("bb-tabcount").textContent = tabs.length;
     renderDrawer();
+    renderTabGrid();
     saveSession();
     updateInset();
   }
@@ -1146,10 +1407,12 @@
     $("lockicon").innerHTML = tab && /^https:/.test(tab.url) ? LOCK : SEARCH_ICON;
     $("back").disabled = !(tab && tab.canGoBack);
     $("forward").disabled = !(tab && tab.canGoForward);
+    $("menu-back").disabled = !(tab && tab.canGoBack);
+    $("menu-forward").disabled = !(tab && tab.canGoForward);
     var saved = tab && !tab.home &&
       bookmarks.some(function (b) { return b.url === tab.url; });
     $("star").classList.toggle("saved", !!saved);
-    $("customize-btn").style.display = tab && tab.home ? "" : "none";
+    $("menu-star").classList.toggle("saved", !!saved);
   }
 
   $("back").onclick = function () {
@@ -1195,6 +1458,46 @@
     syncToolbar();
   };
   $("customize-btn").onclick = function () { openPanel(true, "tampilan"); };
+  $("home-customize").onclick = function () { openPanel(true, "tampilan"); };
+  $("home-private").onclick = function () { openPrivate(true); };
+  $("bb-home").onclick = goHome;
+  $("bb-new").onclick = function () { createTab(""); };
+  $("bb-tabs").onclick = function () { openTabGrid(true); };
+  $("bb-more").onclick = function () {
+    openMenu(!$("menu").classList.contains("open"));
+  };
+
+  /* kartu terakhir dibuka di halaman awal: data riwayat lokal saja,
+     bukan feed berita online. kosong = kartunya disembunyikan. */
+  function renderRecent() {
+    var card = $("recent-card"), list = $("recent-list");
+    if (!card || !list) return;
+    var seen = {}, items = [];
+    historyItems.forEach(function (item) {
+      if (items.length >= 4 || seen[item.url]) return;
+      seen[item.url] = true;
+      items.push(item);
+    });
+    card.style.display = items.length ? "" : "none";
+    list.innerHTML = "";
+    items.forEach(function (item) {
+      var el = document.createElement("button");
+      el.className = "recent-item";
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      fav.textContent = (hostOf(item.url) || "A").charAt(0).toUpperCase();
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      var t = document.createElement("div");
+      t.className = "t"; t.textContent = item.title || hostOf(item.url);
+      var u = document.createElement("div");
+      u.className = "u"; u.textContent = hostOf(item.url);
+      meta.appendChild(t); meta.appendChild(u);
+      el.appendChild(fav); el.appendChild(meta);
+      el.onclick = function () { navigateActive(item.url); };
+      list.appendChild(el);
+    });
+  }
 
   /* ---------- menu lainnya & overlay (webview native disembunyikan) ---------- */
   function anyOverlayOpen() {
@@ -1203,6 +1506,8 @@
            $("private-overlay").classList.contains("open") ||
            $("history-overlay").classList.contains("open") ||
            $("drawer").classList.contains("open") ||
+           $("tabgrid").classList.contains("open") ||
+           $("bookmarks-overlay").classList.contains("open") ||
            $("shortcut-overlay").classList.contains("open") ||
            $("setup").classList.contains("open");
   }
@@ -1221,10 +1526,183 @@
   $("more").onclick = function () {
     openMenu(!$("menu").classList.contains("open"));
   };
-  $("menu-customize").onclick = function () { openMenu(false); openPanel(true, "umum"); };
+  $("menu-customize").onclick = function () { openMenu(false); openPanel(true); };
+  $("menu-home-customize").onclick = function () { openMenu(false); openPanel(true, "tampilan"); };
   $("menu-private").onclick = function () { openMenu(false); openPrivate(true); };
   $("menu-history").onclick = function () { openMenu(false); openHistory(true); };
   $("menu-translate").onclick = function () { openMenu(false); translateActive(); };
+  $("menu-newtab").onclick = function () { openMenu(false); createTab(""); };
+  $("menu-group").onclick = function () { openMenu(false); openTabGrid(true); };
+  $("menu-bookmarks").onclick = function () { openMenu(false); openBookmarks(true); };
+  $("menu-clear").onclick = function () {
+    openMenu(false);
+    historyItems = [];
+    saveHistory();
+    renderRecent();
+    toast("riwayat lokal dihapus");
+  };
+  function downloadNote() {
+    toast("unduhan diteruskan ke aplikasi luar, belum ada daftar unduhan di arus");
+  }
+  $("menu-download").onclick = function () { openMenu(false); downloadNote(); };
+  $("menu-downloads").onclick = function () { openMenu(false); downloadNote(); };
+  $("menu-back").onclick = function () { openMenu(false); $("back").click(); };
+  $("menu-forward").onclick = function () { openMenu(false); $("forward").click(); };
+  $("menu-reload").onclick = function () { openMenu(false); $("reload").click(); };
+  $("menu-star").onclick = function () { openMenu(false); $("star").click(); };
+
+  /* ---------- grid tab kartu (pengganti drawer) ---------- */
+  function renderTabGrid() {
+    var body = $("tabgrid-body");
+    if (!body) return;
+    var query = ($("tabgrid-search").value || "").trim().toLowerCase();
+    body.innerHTML = "";
+    if (favorites.length && !query) {
+      var fh = document.createElement("h3");
+      fh.textContent = "favorit";
+      body.appendChild(fh);
+      var favRow = document.createElement("div");
+      favRow.className = "tg-favs";
+      favorites.forEach(function (fav) {
+        var chip = document.createElement("button");
+        chip.className = "bm";
+        var label = document.createElement("span");
+        label.textContent = fav.title || hostOf(fav.url);
+        chip.appendChild(label);
+        chip.onclick = function () {
+          openTabGrid(false, true);
+          openFavorite(fav);
+        };
+        favRow.appendChild(chip);
+      });
+      body.appendChild(favRow);
+    }
+    var th = document.createElement("h3");
+    th.textContent = "tab terbuka · " + tabs.length;
+    body.appendChild(th);
+    var grid = document.createElement("div");
+    grid.className = "tg-cards";
+    var shown = 0;
+    tabs.forEach(function (tab) {
+      var title = tab.title || hostOf(tab.url) || "tab baru";
+      if (query && (title + " " + tab.url).toLowerCase().indexOf(query) === -1) return;
+      shown++;
+      var card = document.createElement("div");
+      card.className = "tg-card" + (tab.id === activeId ? " active" : "") +
+                       (tab.priv ? " private" : "");
+      card.setAttribute("role", "button");
+      var head = document.createElement("div");
+      head.className = "tg-card-head";
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      if (tab.priv) fav.innerHTML = FLAME_ICON;
+      else fav.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
+      var t = document.createElement("span");
+      t.className = "t"; t.textContent = title;
+      head.appendChild(fav); head.appendChild(t);
+      if (!tab.priv && !tab.home && tab.url) {
+        var pin = document.createElement("button");
+        pin.className = "x";
+        pin.title = isFavorite(tab.url) ? "lepas pin" : "pin ke favorit";
+        pin.innerHTML = PIN_ICON;
+        pin.style.width = "34px";
+        pin.onclick = function (e) { e.stopPropagation(); toggleFavorite(tab); };
+        head.appendChild(pin);
+      }
+      var x = document.createElement("button");
+      x.className = "x"; x.textContent = "×"; x.title = "tutup tab";
+      x.onclick = function (e) { e.stopPropagation(); closeTab(tab.id); };
+      head.appendChild(x);
+      var thumb = document.createElement("div");
+      thumb.className = "tg-thumb";
+      var big = document.createElement("div");
+      big.className = "big";
+      if (tab.priv) big.innerHTML = FLAME_ICON;
+      else if (tab.sleeping) big.innerHTML = WAVE_ICON;
+      else big.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
+      var host = document.createElement("div");
+      host.className = "host";
+      host.textContent = tab.home ? "halaman awal arus"
+        : (tab.sleeping ? "tidur · " : "") + hostOf(tab.url);
+      thumb.appendChild(big); thumb.appendChild(host);
+      card.appendChild(head);
+      card.appendChild(thumb);
+      if (tab.priv) card.appendChild(privBadge(tab));
+      card.onclick = function () {
+        openTabGrid(false, true);
+        activateTab(tab.id);
+      };
+      grid.appendChild(card);
+    });
+    if (!shown) {
+      var empty = document.createElement("p");
+      empty.className = "drawer-hint";
+      empty.textContent = "tidak ada tab yang cocok.";
+      body.appendChild(empty);
+    }
+    body.appendChild(grid);
+  }
+  function openTabGrid(open, keepHidden) {
+    $("tabgrid").classList.toggle("open", open);
+    if (open) {
+      renderTabGrid();
+      nativeCall("hideAll");
+    } else if (!keepHidden) {
+      showNativeIfClear();
+    }
+  }
+  $("tg-close").onclick = function () { openTabGrid(false); };
+  $("tg-new").onclick = function () {
+    openTabGrid(false, true);
+    createTab("");
+  };
+  $("tabgrid-search").addEventListener("input", renderTabGrid);
+
+  /* ---------- daftar bookmark ---------- */
+  function renderBookmarkList() {
+    var list = $("bookmarks-list");
+    list.innerHTML = "";
+    if (!bookmarks.length) {
+      var empty = document.createElement("div");
+      empty.className = "hist-empty";
+      empty.textContent = "belum ada bookmark. ketuk bintang buat menyimpan halaman.";
+      list.appendChild(empty);
+      return;
+    }
+    bookmarks.forEach(function (b) {
+      var el = document.createElement("button");
+      el.className = "hist-item";
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      fav.textContent = (hostOf(b.url) || "A").charAt(0).toUpperCase();
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      var t = document.createElement("div");
+      t.className = "t"; t.textContent = b.title || hostOf(b.url);
+      var u = document.createElement("div");
+      u.className = "u"; u.textContent = b.url;
+      meta.appendChild(t); meta.appendChild(u);
+      el.appendChild(fav); el.appendChild(meta);
+      el.onclick = function () {
+        openBookmarks(false);
+        navigateActive(b.url);
+      };
+      list.appendChild(el);
+    });
+  }
+  function openBookmarks(open) {
+    $("bookmarks-overlay").classList.toggle("open", open);
+    if (open) {
+      renderBookmarkList();
+      nativeCall("hideAll");
+    } else {
+      showNativeIfClear();
+    }
+  }
+  $("bookmarks-close").onclick = function () { openBookmarks(false); };
+  $("bookmarks-overlay").addEventListener("click", function (e) {
+    if (e.target === $("bookmarks-overlay")) openBookmarks(false);
+  });
 
   function openPrivate(open) {
     $("private-overlay").classList.toggle("open", open);
@@ -1338,6 +1816,7 @@
     historyItems = [];
     saveHistory();
     renderHistory();
+    renderRecent();
     toast("riwayat dihapus");
   };
   $("open-history").onclick = function () { openPanel(false); openHistory(true); };
@@ -1509,9 +1988,11 @@
     }
     saveFavorites();
     renderDrawer();
+    renderTabGrid();
   }
   function openFavorite(fav) {
     openDrawer(false, true);
+    openTabGrid(false, true);
     var existing = null;
     tabs.forEach(function (t) {
       if (!existing && !t.priv && !t.home && t.url === fav.url) existing = t;
@@ -1627,7 +2108,7 @@
       showNativeIfClear();
     }
   }
-  $("tabbtn").onclick = function () { openDrawer(true); };
+  $("tabbtn").onclick = function () { openTabGrid(true); };
   $("drawer-close").onclick = function () { openDrawer(false); };
   $("drawer-scrim").onclick = function () { openDrawer(false); };
   $("drawer-new").onclick = function () {
@@ -1651,13 +2132,14 @@
     var t = e.changedTouches && e.changedTouches[0];
     if (swipeStart && t && t.clientX - swipeStart.x > 70 &&
         Math.abs(t.clientY - swipeStart.y) < 60) {
-      openDrawer(true);
+      openTabGrid(true);
     }
     swipeStart = null;
   }, { passive: true });
 
   /* ---------- panel pengaturan ---------- */
   function setCategory(cat) {
+    $("panel").dataset.view = "cat";
     document.querySelectorAll("#set-nav button").forEach(function (b) {
       b.classList.toggle("selected", b.dataset.cat === cat);
     });
@@ -1672,12 +2154,40 @@
   });
   function openPanel(open, cat) {
     if (open && cat) setCategory(cat);
+    else if (open) $("panel").dataset.view = "list";
     $("panel").classList.toggle("open", open);
     // webview native ada di atas shell; sembunyikan selama panel terbuka
     if (open) nativeCall("hideAll");
     else showNativeIfClear();
   }
-  $("panel-close").onclick = function () { openPanel(false); };
+  $("panel-close").onclick = function () {
+    if ($("panel").dataset.view === "cat" &&
+        !$("panel").classList.contains("searching")) {
+      $("panel").dataset.view = "list";
+      return;
+    }
+    openPanel(false);
+  };
+  $("set-back-cat").onclick = function () {
+    $("settings-search").value = "";
+    $("panel").classList.remove("searching");
+    filterSettings("");
+    $("panel").dataset.view = "list";
+  };
+  function filterSettings(query) {
+    document.querySelectorAll(".set-cat").forEach(function (sec) {
+      sec.querySelectorAll(".toggle-row, .note, h3, .row, .seg, .presets, .swatches")
+        .forEach(function (el) {
+          el.style.display = !query ||
+            el.textContent.toLowerCase().indexOf(query) !== -1 ? "" : "none";
+        });
+    });
+  }
+  $("settings-search").addEventListener("input", function () {
+    var query = $("settings-search").value.trim().toLowerCase();
+    $("panel").classList.toggle("searching", !!query);
+    filterSettings(query);
+  });
 
   function buildSwatches(boxId, colors, onPick) {
     var box = $(boxId);
@@ -1982,16 +2492,22 @@
   }
 
   /* ---------- inset toolbar buat webview native ---------- */
-  var lastInset = -1;
+  var lastInset = "";
   function updateInset() {
-    var h = $("chrome").offsetHeight;
-    if (h !== lastInset) {
-      lastInset = h;
-      nativeCall("setInset", { top: h });
+    var top = $("chrome").offsetHeight;
+    var bottom = $("bottombar").style.display === "none"
+      ? 0 : $("bottombar").offsetHeight;
+    var key = top + "/" + bottom;
+    if (key !== lastInset) {
+      lastInset = key;
+      nativeCall("setInset", { top: top, bottom: bottom });
     }
   }
   window.addEventListener("resize", updateInset);
-  if (window.ResizeObserver) new ResizeObserver(updateInset).observe($("chrome"));
+  if (window.ResizeObserver) {
+    new ResizeObserver(updateInset).observe($("chrome"));
+    new ResizeObserver(updateInset).observe($("bottombar"));
+  }
 
   /* ---------- event dari plugin native ---------- */
   if (Native && Native.addListener) {
@@ -2043,6 +2559,8 @@
       if ($("history-overlay").classList.contains("open")) { openHistory(false); return; }
       if ($("shortcut-overlay").classList.contains("open")) { closeShortcutEditor(); return; }
       if ($("drawer").classList.contains("open")) { openDrawer(false); return; }
+      if ($("tabgrid").classList.contains("open")) { openTabGrid(false); return; }
+      if ($("bookmarks-overlay").classList.contains("open")) { openBookmarks(false); return; }
       if ($("panel").classList.contains("open")) { openPanel(false); return; }
       if ($("setup").classList.contains("open")) { closeSetup(true); return; }
       var tab = activeTab();
@@ -2059,6 +2577,7 @@
   /* ---------- mulai ---------- */
   applySettings();
   renderBookmarks();
+  renderRecent();
   nativeCall("setAdblock", { enabled: !!settings.adblock });
   // sesi cuma dipulihkan kalau setup pertama sudah selesai, biar
   // pengguna baru tetap ketemu setup, bukan tab sisa.

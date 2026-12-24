@@ -53,6 +53,7 @@ public class ArusBrowserPlugin extends Plugin {
     private final Set<String> privateTabIds = new HashSet<>();
     private String activeId = null;
     private int topInsetPx = 0;
+    private int bottomInsetPx = 0;
     private ValueCallback<Uri[]> fileCallback = null;
     // dibaca dari thread jaringan WebView, ditulis dari plugin method
     private volatile boolean adblockEnabled = true;
@@ -114,6 +115,7 @@ public class ArusBrowserPlugin extends Plugin {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         lp.topMargin = topInsetPx;
+        lp.bottomMargin = bottomInsetPx;
         wv.setLayoutParams(lp);
     }
 
@@ -315,8 +317,10 @@ public class ArusBrowserPlugin extends Plugin {
     @PluginMethod
     public void setInset(PluginCall call) {
         double top = call.getDouble("top", 0.0);
+        double bottom = call.getDouble("bottom", 0.0);
         getActivity().runOnUiThread(() -> {
             topInsetPx = dp(top);
+            bottomInsetPx = dp(bottom);
             for (WebView wv : tabs.values()) layout(wv);
         });
         call.resolve();
