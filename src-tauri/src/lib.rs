@@ -175,6 +175,90 @@ fn settings_set(app: AppHandle, settings: Settings) -> Settings {
     s
 }
 
+// ---------- extension Chrome (Windows/WebView2) ----------
+// WebView2 bisa menjalankan extension Chromium unpacked. Foldernya di app
+// data: extensions/<nama>/manifest.json. Dimuat saat webview dibuat, jadi
+// extension baru aktif setelah Arus direstart. Chrome Web Store tidak bisa
+// install satu klik di WebView2; user unduh .crx lalu unzip ke folder ini.
+
+#[derive(Clone, Serialize)]
+struct ExtensionInfo {
+    name: String,
+    version: String,
+    folder: String,
+}
+
+fn extensions_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let dir = app.path().app_data_dir().ok()?.join("extensions");
+    let _ = std::fs::create_dir_all(&dir);
+    let readme = dir.join("CARA-PASANG.txt");
+    if !readme.exists() {
+        let _ = std::fs::write(&readme, concat!(
+            "Cara pasang extension Chrome di Arus (Windows):\n\n",
+            "1. Buka Chrome Web Store di browser, cari extension-nya.\n",
+            "2. Unduh file .crx-nya (tombol Add to Chrome tidak jalan di Arus;\n",
+            "   pakai situs pengunduh crx atau salin folder extension dari\n",
+            "   Chrome yang sudah terpasang: %LOCALAPPDATA%\\Google\\Chrome\\\n",
+            "   User Data\\Default\\Extensions\\<id>\\<versi>).\n",
+            "3. .crx itu arsip zip: ganti ekstensi jadi .zip lalu ekstrak,\n",
+            "   atau ekstrak langsung pakai 7-Zip.\n",
+            "4. Taruh hasil ekstrak sebagai subfolder di folder ini, pastikan\n",
+            "   manifest.json ada langsung di dalam subfolder itu:\n",
+            "   extensions\\nama-extension\\manifest.json\n",
+            "5. Tutup dan buka lagi Arus. Extension aktif di semua tab.\n\n",
+            "Hapus extension: hapus subfolder-nya, lalu restart Arus.\n",
+            "Catatan: tidak semua extension jalan; yang butuh API khusus\n",
+            "Chrome (misal sinkronisasi akun, tab group) bisa gagal sebagian.\n",
+        ));
+    }
+    Some(dir)
+}
+
+fn list_extensions(app: &AppHandle) -> Vec<ExtensionInfo> {
+    let Some(dir) = extensions_dir(app) else { return vec![] };
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for e in entries.flatten() {
+            let path = e.path();
+            if !path.is_dir() { continue; }
+            let folder = e.file_name().to_string_lossy().to_string();
+            let manifest = std::fs::read_to_string(path.join("manifest.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            let (mut name, mut version) = (folder.clone(), String::new());
+            if let Some(m) = manifest {
+                if let Some(n) = m.get("name").and_then(|v| v.as_str()) {
+                    // Nama i18n __MSG_xxx__ tidak diterjemahkan; pakai folder.
+                    if !n.starts_with("__MSG_") { name = n.to_string(); }
+                }
+                if let Some(v) = m.get("version").and_then(|v| v.as_str()) {
+                    version = v.to_string();
+                }
+            }
+            out.push(ExtensionInfo { name, version, folder });
+        }
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+#[tauri::command]
+fn extensions_list(app: AppHandle) -> Vec<ExtensionInfo> {
+    list_extensions(&app)
+}
+
+#[tauri::command]
+fn extensions_open_folder(app: AppHandle) -> Result<String, String> {
+    let dir = extensions_dir(&app).ok_or("folder extensions tidak ketemu")?;
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&dir).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    Ok(dir.to_string_lossy().to_string())
+}
+
 // ---------- normalisasi alamat: URL atau kata kunci pencarian ----------
 
 fn normalize_input(input: &str) -> String {
@@ -306,14 +390,24 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
         WebviewUrl::External(url.parse().map_err(|_| "url tidak valid".to_string())?)
     };
     let mut builder = WebviewBuilder::new(tab_label(id), target);
+    // Extension Chrome unpacked dari folder extensions di app data.
+    // Semua webview harus konsisten, environment WebView2-nya sama.
+    if let Some(dir) = extensions_dir(app) {
+        builder = builder
+            .browser_extensions_enabled(true)
+            .extensions_path(dir);
+    }
     if is_home {
         // Halaman awal tidak punya akses IPC; pengaturan disuntikkan di sini,
         // perubahan dari panelnya lewat localStorage origin yang sama.
         let json = serde_json::to_string(&sanitize_settings(load_settings(app)))
             .unwrap_or_else(|_| "{}".into())
             .replace("</", "<\\/");
+        let ext_json = serde_json::to_string(&list_extensions(app))
+            .unwrap_or_else(|_| "[]".into())
+            .replace("</", "<\\/");
         builder = builder.initialization_script(format!(
-            "window.__ARUS_SETTINGS__ = {json};"
+            "window.__ARUS_SETTINGS__ = {json}; window.__ARUS_EXTENSIONS__ = {ext_json};"
         ));
     }
     window
@@ -602,7 +696,6 @@ fn apply_webview2_args() {
             concat!(
                 "--disable-background-networking ",
                 "--disable-sync ",
-                "--disable-extensions ",
                 "--disable-component-update ",
                 "--disable-domain-reliability ",
                 "--disable-features=Translate,MediaRouter,OptimizationHints,",
@@ -637,7 +730,9 @@ pub fn run() {
         theme_get,
         theme_set,
         settings_get,
-        settings_set
+        settings_set,
+        extensions_list,
+        extensions_open_folder
     ]);
 
     #[cfg(desktop)]
@@ -653,8 +748,14 @@ pub fn run() {
                 .min_inner_size(480.0, 520.0)
                 .build()?;
             // Strip UI di atas: tab, toolbar, bookmark bar.
+            let mut ui_builder = WebviewBuilder::new("ui", WebviewUrl::App("index.html".into()));
+            if let Some(dir) = extensions_dir(app.handle()) {
+                ui_builder = ui_builder
+                    .browser_extensions_enabled(true)
+                    .extensions_path(dir);
+            }
             window.add_child(
-                WebviewBuilder::new("ui", WebviewUrl::App("index.html".into())),
+                ui_builder,
                 LogicalPosition::new(0.0, 0.0),
                 LogicalSize::new(1280.0, UI_HEIGHT),
             )?;

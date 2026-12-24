@@ -38,9 +38,18 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   di-load ulang dari URL terakhir. Durasi bisa diubah lewat env `ARUS_SLEEP_SECS`.
 - **WebView2 irit memori (Windows)** — Arus memasang argumen Chromium hemat lewat
   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` sebelum jalan: background networking,
-  sync, ekstensi, component update, dan fitur Translate/MediaRouter dimatikan,
+  sync, component update, dan fitur Translate/MediaRouter dimatikan,
   cache dibatasi, proses renderer dibatasi 4, heap JS dibatasi 512 MB.
   Kalau env itu sudah kamu set sendiri, Arus tidak menimpanya.
+- **Extension Chrome (Windows)** — tombol puzzle di toolbar membuka folder
+  `extensions` di folder data aplikasi plus panel petunjuk. Taruh folder
+  extension unpacked (`extensions/nama/manifest.json`), restart Arus,
+  extension aktif di semua tab. Chrome Web Store tidak bisa install satu
+  klik di WebView2: unduh `.crx`-nya, ekstrak (isinya zip), baru taruh.
+  Atau salin folder extension dari Chrome yang sudah terpasang
+  (`%LOCALAPPDATA%\Google\Chrome\User Data\Default\Extensions\<id>\<versi>`).
+  Hapus = hapus subfolder-nya lalu restart. Tidak semua extension jalan;
+  yang butuh API khusus Chrome (sinkronisasi akun, tab group) bisa gagal.
 - Shortcut: `Ctrl+T` tab baru · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
   `Alt+←/→` back/forward.
 

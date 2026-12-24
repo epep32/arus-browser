@@ -226,6 +226,10 @@
       <button class="btn-ghost" id="backdrop-clear" type="button">hapus gambar</button>
     </div>
 
+    <h3>extension chrome</h3>
+    <p class="sub" style="margin-bottom:10px">khusus windows. taruh folder extension unpacked (yang ada manifest.json-nya) di folder extensions, lalu restart arus. tombol puzzle di toolbar membuka foldernya. dari chrome web store tidak bisa install satu klik, unduh .crx-nya lalu ekstrak dulu.</p>
+    <div id="ext-list" class="sub" style="margin-bottom:4px">belum ada extension terpasang.</div>
+
     <h3>perkenalan</h3>
     <div class="row">
       <button class="btn-ghost" id="setup-rerun" type="button">jalankan setup lagi</button>
@@ -497,6 +501,19 @@
     // sampai keyboard langsung nongol pas halaman awal dibuka.
     $("q").focus();
   }
+
+  (function () {
+    var list = window.__ARUS_EXTENSIONS__ || [];
+    var box = document.getElementById("ext-list");
+    if (box && list.length) {
+      box.textContent = "";
+      list.forEach(function (e) {
+        var row = document.createElement("div");
+        row.textContent = e.name + (e.version ? " v" + e.version : "") + " (" + e.folder + ")";
+        box.appendChild(row);
+      });
+    }
+  })();
 </script>
 </body>
 </html>
