@@ -409,6 +409,22 @@
   $("translate").innerHTML = ICONS.translate;
 
   let toastTimer = 0;
+  // Penangkap error global: jangan pernah tampilkan "runtime error"
+  // polos; tampilkan pesan ramah + detail singkat yang bisa difoto.
+  let errorTerakhir = 0;
+  function laporError(detail) {
+    const sekarang = Date.now();
+    if (sekarang - errorTerakhir < 4000) return;
+    errorTerakhir = sekarang;
+    const teks = String(detail || "tidak diketahui").slice(0, 140);
+    showToast("ada yang error di arus: " + teks +
+      ". fotoin tulisan ini kalau berulang ya");
+  }
+  window.addEventListener("error", (e) => laporError(e.message));
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason;
+    laporError(r && r.message ? r.message : r);
+  });
   function showToast(teks) {
     const el = $("toast");
     el.textContent = teks;
@@ -807,6 +823,21 @@
     const a = activeTab();
     if (!a || !/^https?:\/\//.test(a.url)) {
       showToast("tidak ada halaman web buat diterjemahkan");
+      return;
+    }
+    // Jangan terjemahkan halaman Google sendiri: hasil terjemahan
+    // (*.translate.goog) dan Google Search diblokir Google dengan
+    // halaman "lalu lintas tidak biasa" + captcha domain tidak valid.
+    let host = "", path = "";
+    try { const u = new URL(a.url); host = u.hostname; path = u.pathname; } catch (e) {}
+    if (host.endsWith(".translate.goog") || host.startsWith("translate.google.")) {
+      showToast("halaman ini sudah hasil terjemahan google, tidak diterjemahkan lagi");
+      return;
+    }
+    if (/(^|\.)google\.[a-z.]+$/.test(host) &&
+        (path === "/" || path.startsWith("/search") || path.startsWith("/sorry"))) {
+      showToast("halaman pencarian google tidak bisa diterjemahkan, " +
+        "google memblokirnya. buka hasil pencariannya dulu, baru terjemahkan");
       return;
     }
     // Lewat Google Translate: URL halaman dikirim ke Google.

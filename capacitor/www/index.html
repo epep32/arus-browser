@@ -1251,6 +1251,19 @@
       toast("buka halaman dulu buat diterjemahkan");
       return;
     }
+    // Jangan terjemahkan halaman Google sendiri: hasil terjemahan
+    // dan Google Search diblokir Google (halaman sorry + captcha).
+    var host = "", path = "";
+    try { var u = new URL(tab.url); host = u.hostname; path = u.pathname; } catch (e) {}
+    if (/\.translate\.goog$/.test(host) || host.indexOf("translate.google.") === 0) {
+      toast("halaman ini sudah hasil terjemahan google");
+      return;
+    }
+    if (/(^|\.)google\.[a-z.]+$/.test(host) &&
+        (path === "/" || path.indexOf("/search") === 0 || path.indexOf("/sorry") === 0)) {
+      toast("pencarian google tidak bisa diterjemahkan, buka hasil pencariannya dulu");
+      return;
+    }
     toast("diterjemahkan lewat google translate");
     navigateActive("https://translate.google.com/translate?sl=auto&tl=id&u=" +
                    encodeURIComponent(tab.url));

@@ -1440,9 +1440,67 @@ fn cleanup_private_profile(app: &AppHandle, id: u64) {
     }
 }
 
-/// Bikin child webview buat satu tab di bawah strip UI.
+/// Ubah error mentah Tauri/WebView2 ("runtime error: WebView2 error:
+/// ...") jadi pesan Indonesia yang jelas, detail aslinya tetap
+/// disertakan singkat biar bisa difoto/dilaporkan.
+#[cfg(desktop)]
+fn ramah_webview_error(e: &str) -> String {
+    let detail = e
+        .trim()
+        .strip_prefix("runtime error:")
+        .map(|d| d.trim())
+        .unwrap_or(e.trim());
+    let rendah = detail.to_lowercase();
+    let sebab = if rendah.contains("webview2") {
+        "mesin webview2 menolak membuat tab ini"
+    } else if rendah.contains("already exists") {
+        "tab dengan nama yang sama masih ada"
+    } else {
+        "tab gagal dibuat"
+    };
+    format!("{sebab} (detail: {detail})")
+}
+
+#[cfg(desktop)]
+fn tab_is_private(app: &AppHandle, id: u64) -> bool {
+    app.try_state::<AppState>()
+        .map(|state| {
+            state
+                .tabs
+                .lock()
+                .unwrap()
+                .list
+                .iter()
+                .any(|t| t.id == id && t.private)
+        })
+        .unwrap_or(false)
+}
+
+/// Bikin child webview buat satu tab. Tab privat dicoba incognito
+/// dulu; kalau WebView2 menolak (environment bentrok), dicoba ulang
+/// sekali dengan profil terpisah tanpa incognito: cookie/storage
+/// tetap tidak nyampur tab biasa dan folder profil tetap dihapus
+/// saat tab tutup, jadi tab ember tetap jalan, bukan error.
 #[cfg(desktop)]
 fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
+    match spawn_tab_webview_mode(app, id, url, true) {
+        Ok(()) => Ok(()),
+        Err(e) if tab_is_private(app, id) => {
+            spawn_tab_webview_mode(app, id, url, false).map_err(|_| e)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Bikin child webview buat satu tab di bawah strip UI.
+/// `pakai_incognito` hanya berpengaruh di tab privat.
+#[cfg(desktop)]
+fn spawn_tab_webview_mode(
+    app: &AppHandle,
+    id: u64,
+    url: &str,
+    pakai_incognito: bool,
+) -> Result<(), String> {
     use tauri::{LogicalPosition, LogicalSize, WebviewBuilder, WebviewUrl};
     let window = app.get_window("main").ok_or("jendela utama tidak ada")?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
@@ -1477,7 +1535,9 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     };
     let mut builder = WebviewBuilder::new(tab_label(id), target);
     if private {
-        builder = builder.incognito(true);
+        if pakai_incognito {
+            builder = builder.incognito(true);
+        }
         if let Some(dir) = private_profile_dir(app, id) {
             builder = builder.data_directory(dir);
         }
@@ -1596,7 +1656,7 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
             LogicalPosition::new(tab_x, UI_HEIGHT),
             LogicalSize::new(w, h),
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ramah_webview_error(&e.to_string()))?;
     Ok(())
 }
 

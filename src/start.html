@@ -821,6 +821,37 @@
   </div>
 
 <script>
+  // Penangkap error global: pesan ramah + detail singkat yang bisa
+  // difoto, bukan "runtime error" polos.
+  (function () {
+    let terakhir = 0;
+    function lapor(detail) {
+      const sekarang = Date.now();
+      if (sekarang - terakhir < 4000) return;
+      terakhir = sekarang;
+      let el = document.getElementById("arus-error-banner");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "arus-error-banner";
+        el.style.cssText = "position:fixed;left:50%;bottom:22px;" +
+          "transform:translateX(-50%);max-width:88vw;z-index:9999;" +
+          "background:#202124;color:#e8eaed;border:1px solid #5f6368;" +
+          "border-radius:10px;padding:10px 14px;font:13px system-ui;" +
+          "box-shadow:0 4px 18px rgba(0,0,0,.35)";
+        document.body.appendChild(el);
+      }
+      el.textContent = "ada yang error di arus: " +
+        String(detail || "tidak diketahui").slice(0, 140) +
+        ". fotoin tulisan ini kalau berulang ya";
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 6000);
+    }
+    window.addEventListener("error", (e) => lapor(e.message));
+    window.addEventListener("unhandledrejection", (e) => {
+      const r = e.reason;
+      lapor(r && r.message ? r.message : r);
+    });
+  })();
   // Pengaturan: dari Rust (disuntikkan saat tab dibuat) atau localStorage
   // (origin sama dengan strip UI; strip yang menyimpan permanen ke
   // settings.json). Di Android, localStorage webview yang menyimpan.
