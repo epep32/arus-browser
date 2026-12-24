@@ -7,12 +7,12 @@
 <style>
   :root, [data-theme="dark"] {
     --bg:#202124; --text:#e8eaed; --muted:#9aa0a6; --surface:#303134;
-    --hover:rgba(232,234,237,.10); --border:#4a4c4f; --accent:#8ab4f8;
+    --hover:rgba(232,234,237,.10); --border:#4a4c4f; --accent:#35c4b5;
     --tile:#303134; --panel:#292a2d; --shadow:0 1px 6px rgba(0,0,0,.45);
   }
   [data-theme="light"] {
     --bg:#ffffff; --text:#1f1f1f; --muted:#5f6368; --surface:#ffffff;
-    --hover:rgba(60,64,67,.08); --border:#dadce0; --accent:#1a73e8;
+    --hover:rgba(60,64,67,.08); --border:#dadce0; --accent:#0f766e;
     --tile:#f0f4f9; --panel:#ffffff; --shadow:0 1px 6px rgba(32,33,36,.28);
   }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -28,7 +28,16 @@
   body.has-image h1 { text-shadow:0 1px 4px rgba(0,0,0,.45); }
   h1 { font-size:64px; font-weight:500; letter-spacing:0; line-height:1.1; }
   h1 .dot { color:var(--accent); }
-  .tag { color:var(--muted); font-size:14px; margin:6px 0 34px; }
+  .tag { color:var(--muted); font-size:15px; margin:6px 0 14px; }
+  /* Ciri khas Arus: garis aliran tipis warna aksen, flat tanpa gradasi. */
+  .flow-line { display:block; color:var(--accent); opacity:.85; }
+  body > .flow-line { width:220px; height:12px; margin:0 auto 26px; }
+  .settings-nav .flow-line { width:150px; height:10px; margin:0 10px 18px; }
+  #setup-card > .flow-line { width:180px; height:10px; margin-bottom:18px; }
+  .settings-subtitle {
+    font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); margin:0 10px 10px;
+  }
   #search {
     width:min(584px,100%); display:flex; align-items:center; gap:12px;
     height:46px; padding:0 20px; border-radius:999px;
@@ -98,6 +107,9 @@
     font-size:13px; cursor:pointer; font-family:inherit;
   }
   .seg button.selected { background:var(--accent); color:#ffffff; font-weight:600; }
+  /* Teal khas Arus di tema gelap terang, teks di atasnya gelap biar kebaca. */
+  [data-theme="dark"] .seg button.selected,
+  [data-theme="dark"] .btn-primary { color:#052e2a; }
   #backdrop-url, #ext-input, #setup-ext-input {
     width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
@@ -295,21 +307,110 @@
     border-top:1px solid var(--border); color:var(--muted);
   }
   .page-notes li b { color:var(--text); font-weight:600; }
+
+  /* ---- shortcut halaman awal (bisa tambah/edit/hapus) ---- */
+  .tile { position:relative; border:none; background:none; font-family:inherit; cursor:pointer; }
+  .tile .tile-edit {
+    position:absolute; top:4px; right:4px; width:24px; height:24px;
+    border:none; border-radius:50%; background:var(--surface); color:var(--muted);
+    cursor:pointer; display:none; align-items:center; justify-content:center;
+    box-shadow:0 1px 4px rgba(32,33,36,.25); padding:0;
+  }
+  .tile:hover .tile-edit, .tile:focus-within .tile-edit { display:flex; }
+  .tile .tile-edit:hover { color:var(--text); background:var(--hover); }
+  .tile-add .circle { font-size:26px; font-weight:400; }
+  .tile-label { max-width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #shortcut-dialog {
+    position:fixed; inset:0; z-index:18; display:none;
+    align-items:center; justify-content:center; padding:24px;
+    background:rgba(0,0,0,.32);
+  }
+  #shortcut-dialog.open { display:flex; }
+  #shortcut-card {
+    width:min(380px,100%); background:var(--panel); color:var(--text);
+    border:1px solid var(--border); border-radius:14px; text-align:left;
+    box-shadow:0 8px 28px rgba(0,0,0,.35); padding:22px;
+  }
+  #shortcut-card h2 { font-size:17px; font-weight:500; margin-bottom:16px; }
+  #shortcut-card label { display:block; font-size:12.5px; color:var(--muted); margin:12px 0 6px; }
+  #shortcut-name, #shortcut-url {
+    width:100%; padding:10px 14px; border-radius:8px; font-size:13.5px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit;
+  }
+  #shortcut-name:focus, #shortcut-url:focus { border-color:var(--accent); }
+  #shortcut-status { font-size:12.5px; color:#d93025; margin-top:10px; min-height:16px; }
+  .shortcut-actions { display:flex; gap:8px; margin-top:14px; align-items:center; }
+  .shortcut-actions .spacer { flex:1; }
+  #shortcut-delete { color:#d93025; border-color:#d93025; }
+  /* ---- halaman pengaturan ala Edge: kategori kiri, isi kanan ---- */
+  #view-settings { padding:0; }
+  .settings-layout { display:flex; min-height:100vh; max-width:1100px; margin:0 auto; }
+  .settings-nav {
+    flex:none; width:230px; padding:40px 16px 24px;
+    border-right:1px solid var(--border);
+  }
+  .settings-nav h2 { font-size:24px; font-weight:500; margin:0 10px 8px; }
+  .settings-nav button {
+    display:block; width:100%; padding:10px 12px; border:none; border-radius:8px;
+    background:none; color:var(--muted); cursor:pointer; text-align:left;
+    font-family:inherit; font-size:14px; margin-bottom:2px;
+  }
+  .settings-nav button:hover { background:var(--hover); color:var(--text); }
+  .settings-nav button.selected { background:var(--hover); color:var(--text); font-weight:600; }
+  .settings-main { flex:1; min-width:0; padding:40px 36px 48px; }
+  .settings-section { display:none; max-width:640px; }
+  .settings-section.open { display:block; }
+  .settings-section > h3 { font-size:22px; font-weight:500; margin-bottom:6px; }
+  .settings-section > .sub { margin-bottom:18px; }
+  .settings-card {
+    border:1px solid var(--border); border-radius:12px;
+    padding:6px 18px 18px; margin-bottom:16px; background:var(--panel);
+  }
+  .settings-card h4 { font-size:13px; font-weight:600; margin:16px 0 10px; }
+  .settings-card .sub { font-size:12.5px; color:var(--muted); line-height:1.55; }
+  .settings-card select, .settings-card input[type="text"], .settings-card input[type="url"] {
+    width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit;
+  }
+  .settings-card select:focus, .settings-card input:focus { border-color:var(--accent); }
+  @media (max-width:720px) {
+    .settings-layout { flex-direction:column; }
+    .settings-nav { width:auto; border-right:none; border-bottom:1px solid var(--border); padding:24px 16px 12px; }
+    .settings-nav h2 { margin-bottom:12px; }
+    .settings-nav .settings-cats { display:flex; flex-wrap:wrap; gap:4px; }
+    .settings-nav button { width:auto; }
+    .settings-main { padding:24px 18px 40px; }
+  }
 </style>
 </head>
 <body>
   <h1>Arus<span class="dot">.</span></h1>
-  <p class="tag">browser ringan, shell rust, engine chromium</p>
+  <p class="tag" id="greeting">mau ke mana?</p>
+  <svg class="flow-line" viewBox="0 0 220 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 40 2, 70 12, 110 6 S 180 2, 218 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
   <form id="search">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
     <input id="q" type="text" placeholder="telusuri google atau ketik url" autocomplete="off" spellcheck="false">
   </form>
-  <nav class="tiles">
-    <a class="tile" href="https://id.wikipedia.org"><span class="circle">W</span><span class="tile-label">wikipedia</span></a>
-    <a class="tile" href="https://www.youtube.com"><span class="circle">Y</span><span class="tile-label">youtube</span></a>
-    <a class="tile" href="https://github.com"><span class="circle">G</span><span class="tile-label">github</span></a>
-    <a class="tile" href="https://open.spotify.com"><span class="circle">S</span><span class="tile-label">spotify</span></a>
-  </nav>
+  <nav class="tiles" id="tiles" aria-label="shortcut"></nav>
+
+  <div id="shortcut-dialog" role="dialog" aria-label="edit shortcut">
+    <div id="shortcut-card">
+      <h2 id="shortcut-title">tambah shortcut</h2>
+      <label for="shortcut-name">nama</label>
+      <input id="shortcut-name" type="text" placeholder="misal youtube" autocomplete="off" spellcheck="false">
+      <label for="shortcut-url">url</label>
+      <input id="shortcut-url" type="text" placeholder="misal youtube.com" autocomplete="off" spellcheck="false">
+      <p id="shortcut-status"></p>
+      <div class="shortcut-actions">
+        <button class="btn-ghost" id="shortcut-delete" type="button">hapus</button>
+        <span class="spacer"></span>
+        <button class="btn-ghost" id="shortcut-cancel" type="button">batal</button>
+        <button class="btn-primary" id="shortcut-save" type="button">simpan</button>
+      </div>
+    </div>
+  </div>
 
   <button id="customize-btn" type="button">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
@@ -356,19 +457,19 @@
 
     <h3>privasi &amp; pemblokiran (windows)</h3>
     <label class="toggle-row">
-      <input type="checkbox" id="toggle-adblock">
+      <input type="checkbox" id="toggle-adblock" data-setting-toggle="adblock">
       <span>blokir iklan &amp; tracker
         <span class="sub" style="display:block">daftar domain iklan/tracker umum ditolak di level halaman. jujur: ini bukan pemblokir jaringan penuh, iklan youtube dan iklan dari domain situs itu sendiri tidak terblokir. berlaku buat tab baru.</span>
       </span>
     </label>
     <label class="toggle-row">
-      <input type="checkbox" id="toggle-history">
+      <input type="checkbox" id="toggle-history" data-setting-toggle="history_enabled">
       <span>catat riwayat kunjungan
         <span class="sub" style="display:block">tab privat tidak pernah dicatat. lihat dan hapus di tombol riwayat toolbar (ctrl+h).</span>
       </span>
     </label>
     <label class="toggle-row">
-      <input type="checkbox" id="toggle-restore">
+      <input type="checkbox" id="toggle-restore" data-setting-toggle="restore_session">
       <span>pulihkan tab sesi sebelumnya
         <span class="sub" style="display:block">tab non-privat dibuka lagi pas arus jalan; cuma tab aktif yang dimuat, sisanya tidur biar hemat ram.</span>
       </span>
@@ -415,7 +516,7 @@
         <button class="btn-ghost" id="history-clear" type="button">hapus semua</button>
       </div>
       <label class="toggle-row">
-        <input type="checkbox" id="history-toggle">
+        <input type="checkbox" id="history-toggle" data-setting-toggle="history_enabled">
         <span>catat riwayat kunjungan</span>
       </label>
       <div id="history-list" style="margin-top:12px"></div>
@@ -452,6 +553,190 @@
     </div>
   </section>
 
+
+  <section class="page-view" id="view-settings" aria-label="pengaturan">
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="kategori pengaturan">
+        <h2>Arus<span style="color:var(--accent)">.</span></h2>
+        <svg class="flow-line" viewBox="0 0 220 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 40 2, 70 12, 110 6 S 180 2, 218 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <div class="settings-subtitle">pengaturan</div>
+        <div class="settings-cats">
+          <button type="button" data-settings-cat="umum">umum</button>
+          <button type="button" data-settings-cat="tampilan">tampilan</button>
+          <button type="button" data-settings-cat="privasi">privasi</button>
+          <button type="button" data-settings-cat="unduhan">unduhan</button>
+          <button type="button" data-settings-cat="extension">extension</button>
+          <button type="button" data-settings-cat="tentang">tentang</button>
+        </div>
+      </nav>
+      <div class="settings-main">
+
+        <section class="settings-section" data-settings-section="umum">
+          <h3>umum</h3>
+          <p class="sub">tab, sesi, dan tombol toolbar. semua tersimpan otomatis.</p>
+          <div class="settings-card">
+            <h4>mode tab</h4>
+            <div class="seg" id="tab-mode-seg">
+              <button type="button" data-tab-mode="top">tab di atas</button>
+              <button type="button" data-tab-mode="sidebar">sidebar vertikal</button>
+            </div>
+            <p class="sub" style="margin-top:10px">sidebar ala arc: daftar tab vertikal di kiri, favorit hasil pin di atas, grup otomatis per situs. tombol sidebar di toolbar (ctrl+shift+s) buat tampil/sembunyi, tepi kanan sidebar bisa digeser buat ubah lebar.</p>
+            <h4>lebar sidebar</h4>
+            <div class="seg" id="sidebar-width-seg">
+              <button type="button" data-sidebar-width-preset="176">sempit</button>
+              <button type="button" data-sidebar-width-preset="232">sedang</button>
+              <button type="button" data-sidebar-width-preset="300">lebar</button>
+            </div>
+            <label class="toggle-row">
+              <input type="checkbox" data-setting-toggle="sidebar_hidden">
+              <span>sembunyikan sidebar
+                <span class="sub" style="display:block">mode sidebar tetap aktif, daftar tab disembunyikan biar area konten full. tampilkan lagi dari tombol sidebar di toolbar.</span>
+              </span>
+            </label>
+          </div>
+          <div class="settings-card">
+            <h4>sesi</h4>
+            <label class="toggle-row">
+              <input type="checkbox" data-setting-toggle="restore_session">
+              <span>pulihkan tab sesi sebelumnya
+                <span class="sub" style="display:block">tab non-privat dibuka lagi pas arus jalan; cuma tab aktif yang dimuat, sisanya tidur biar hemat ram.</span>
+              </span>
+            </label>
+          </div>
+          <div class="settings-card">
+            <h4>tombol toolbar</h4>
+            <p class="sub">pilih tombol mana yang tampil di toolbar. yang disembunyikan tetap bisa diakses dari sini atau shortcut keyboard.</p>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="bookmark"><span>bookmark (bintang)</span></label>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="history"><span>riwayat (ctrl+h)</span></label>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="downloads"><span>unduhan</span></label>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="translate"><span>terjemahkan halaman</span></label>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="extension"><span>extension (puzzle)</span></label>
+            <label class="toggle-row"><input type="checkbox" data-toolbar-button="private"><span>tab privat/ember (ctrl+shift+n)</span></label>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-section="tampilan">
+          <h3>tampilan</h3>
+          <p class="sub">tema, warna aksen, dan latar halaman awal. panel sesuaikan di halaman awal adalah jalan pintas ke pengaturan yang sama.</p>
+          <div class="settings-card">
+            <h4>tema</h4>
+            <div class="seg" id="theme-seg-settings">
+              <button type="button" data-theme-value="light">terang</button>
+              <button type="button" data-theme-value="dark">gelap</button>
+            </div>
+            <h4>preset tema</h4>
+            <div class="preset-grid" id="preset-grid-settings"></div>
+          </div>
+          <div class="settings-card">
+            <h4>warna aksen</h4>
+            <div class="swatches" id="accent-swatches-settings"></div>
+            <div class="row">
+              <input type="color" id="accent-custom-settings" value="#1a73e8">
+              <span>warna bebas</span>
+              <button class="btn-ghost" id="accent-reset-settings" type="button">bawaan</button>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h4>latar halaman awal</h4>
+            <div class="swatches" id="backdrop-swatches-settings"></div>
+            <div class="row">
+              <input type="color" id="backdrop-custom-settings" value="#202124">
+              <span>warna bebas</span>
+              <button class="btn-ghost" id="backdrop-reset-settings" type="button">ikut tema</button>
+            </div>
+            <h4>gambar latar dari url</h4>
+            <input id="backdrop-url-settings" type="url" placeholder="https://contoh.com/gambar.jpg" spellcheck="false">
+            <div class="row">
+              <button class="btn-primary" id="backdrop-apply-settings" type="button">pakai gambar</button>
+              <button class="btn-ghost" id="backdrop-clear-settings" type="button">hapus gambar</button>
+            </div>
+            <p class="sub" id="backdrop-status-settings" style="margin-top:8px"></p>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-section="privasi">
+          <h3>privasi</h3>
+          <p class="sub">pemblokiran, riwayat, dan dns terenkripsi. khusus windows.</p>
+          <div class="settings-card">
+            <h4>pemblokiran &amp; riwayat</h4>
+            <label class="toggle-row">
+              <input type="checkbox" data-setting-toggle="adblock">
+              <span>blokir iklan &amp; tracker
+                <span class="sub" style="display:block">daftar domain iklan/tracker umum ditolak di level halaman. jujur: ini bukan pemblokir jaringan penuh, iklan youtube dan iklan dari domain situs itu sendiri tidak terblokir. berlaku buat tab baru.</span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" data-setting-toggle="history_enabled">
+              <span>catat riwayat kunjungan
+                <span class="sub" style="display:block">tab privat tidak pernah dicatat. lihat dan hapus di tombol riwayat toolbar (ctrl+h).</span>
+              </span>
+            </label>
+          </div>
+          <div class="settings-card">
+            <h4>dns terenkripsi (doh)</h4>
+            <p class="sub" style="margin-bottom:10px">permintaan dns dienkripsi ke penyedia pilihan, jadi jaringan lokal tidak bisa ngintip domain yang kamu buka. berlaku setelah restart arus.</p>
+            <select id="dns-provider-settings">
+              <option value="">bawaan sistem (tanpa doh khusus)</option>
+              <option value="cloudflare">cloudflare (1.1.1.1)</option>
+              <option value="google">google (8.8.8.8)</option>
+              <option value="quad9">quad9 (9.9.9.9)</option>
+              <option value="adguard">adguard (blokir iklan di dns)</option>
+            </select>
+            <p class="sub" id="dns-status-settings" style="margin-top:8px"></p>
+          </div>
+          <div class="settings-card">
+            <h4>tab privat/ember</h4>
+            <p class="sub">tab incognito berumur 5-60 menit yang menutup sendiri: tidak masuk riwayat, sesi, bookmark, dan extension mati di dalamnya. bukan anonim — situs tetap melihat ip kamu. buka dari tombol api di toolbar atau ctrl+shift+n.</p>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-section="unduhan">
+          <h3>unduhan</h3>
+          <p class="sub">file yang diunduh masuk folder downloads windows kamu, nama unik kalau bentrok.</p>
+          <div class="settings-card">
+            <h4>folder &amp; daftar unduhan</h4>
+            <div class="row">
+              <button class="btn-primary" id="settings-downloads-folder" type="button">buka folder unduhan</button>
+              <button class="btn-ghost" id="settings-downloads-page" type="button">lihat daftar unduhan</button>
+            </div>
+            <p class="sub" style="margin-top:10px">file dari tab privat tetap tersimpan di folder downloads, sama kayak browser lain.</p>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-section="extension">
+          <h3>extension</h3>
+          <p class="sub">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif.</p>
+          <div class="settings-card">
+            <h4>pasang extension chrome</h4>
+            <input id="ext-settings-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
+            <div class="row">
+              <button class="btn-primary" id="ext-settings-install" type="button">pasang</button>
+              <span id="ext-settings-status" class="sub" style="margin:0"></span>
+            </div>
+            <div id="ext-settings-list" class="sub" style="margin-top:10px">belum ada extension terpasang.</div>
+            <div class="row">
+              <button class="btn-ghost" id="ext-settings-folder" type="button">buka folder extensions</button>
+            </div>
+            <p class="sub" style="margin-top:10px">cara manual tetap bisa: taruh folder extension unpacked di folder extensions, lalu restart. extension tidak jalan di tab privat.</p>
+          </div>
+        </section>
+
+        <section class="settings-section" data-settings-section="tentang">
+          <h3>tentang arus</h3>
+          <p class="sub">browser ringan, shell rust, engine chromium (webview2 di windows).</p>
+          <div class="settings-card">
+            <h4>arus 0.2.0</h4>
+            <p class="sub">multi-tab dengan tab tidur hemat ram, tab privat/ember, bookmark, riwayat, unduhan, adblock level halaman, dns terenkripsi, extension chrome dari web store, sidebar vertikal, dan tema/aksen/latar yang bisa diatur.</p>
+            <div class="row">
+              <button class="btn-ghost" id="setup-rerun-settings" type="button">jalankan setup lagi</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </section>
+
   <div id="ext-popup" role="dialog" aria-label="pasang extension chrome">
     <div id="ext-card">
       <button id="ext-popup-close" type="button" title="tutup">×</button>
@@ -470,6 +755,7 @@
   <div id="setup" role="dialog" aria-label="setup pertama kali">
     <div id="setup-card">
       <button id="setup-close" type="button" title="tutup">×</button>
+    <svg class="flow-line" viewBox="0 0 220 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 40 2, 70 12, 110 6 S 180 2, 218 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
 
       <section class="setup-step" data-step="0">
         <h2>selamat datang di arus<span class="dot">.</span></h2>
@@ -539,7 +825,9 @@
   // (origin sama dengan strip UI; strip yang menyimpan permanen ke
   // settings.json). Di Android, localStorage webview yang menyimpan.
   let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false,
-                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"" };
+                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"",
+                   tab_mode:"top", sidebar_width:232, sidebar_hidden:false, pinned_tabs:[],
+                   toolbar_buttons:["bookmark","history","downloads","translate","extension","private"] };
   try {
     const saved = localStorage.getItem("arus-settings");
     if (saved) settings = Object.assign(settings, JSON.parse(saved));
@@ -550,7 +838,7 @@
 
   // 12 preset tema: satu klik mengatur tema + aksen + latar sekaligus.
   const PRESETS = [
-    { nama:"arus biru",    theme:"dark",  accent:"#8ab4f8", backdrop:"#202124" },
+    { nama:"arus teal",    theme:"dark",  accent:"#35c4b5", backdrop:"#12211f" },
     { nama:"tengah malam", theme:"dark",  accent:"#82aaff", backdrop:"#0b1026" },
     { nama:"hutan",        theme:"dark",  accent:"#81c995", backdrop:"#10231a" },
     { nama:"senja",        theme:"dark",  accent:"#ff9e64", backdrop:"#241423" },
@@ -563,7 +851,7 @@
     { nama:"grafit",       theme:"dark",  accent:"#bdc1c6", backdrop:"#303134" },
     { nama:"salju",        theme:"light", accent:"#1a73e8", backdrop:"#ffffff" }
   ];
-  const ACCENTS = ["#1a73e8","#188038","#d93025","#e37400","#9334e6","#d01884","#007b83","#5f6368"];
+  const ACCENTS = ["#35c4b5","#0f766e","#1a73e8","#188038","#d93025","#e37400","#9334e6","#d01884","#5f6368"];
   const BACKDROPS = ["#ffffff","#f0f4f9","#e8f0fe","#e6f4ea","#fef7e0","#fce8e6","#202124","#35363a","#0b2a4a","#123524"];
   const $ = (id) => document.getElementById(id);
 
@@ -599,30 +887,61 @@
         body.style.color = "#1f1f1f";
       }
     }
-    document.querySelectorAll("#theme-seg button, #setup-theme-choices .theme-choice").forEach(b => {
+    document.querySelectorAll("#theme-seg button, #theme-seg-settings button, #setup-theme-choices .theme-choice").forEach(b => {
       b.classList.toggle("selected", b.dataset.themeValue === settings.theme);
     });
-    document.querySelectorAll("#accent-swatches .swatch, #setup-accent-swatches .swatch").forEach(b => {
+    document.querySelectorAll("#accent-swatches .swatch, #accent-swatches-settings .swatch, #setup-accent-swatches .swatch").forEach(b => {
       b.classList.toggle("selected", b.dataset.value === settings.accent);
     });
-    document.querySelectorAll("#backdrop-swatches .swatch, #setup-backdrop-swatches .swatch").forEach(b => {
+    document.querySelectorAll("#backdrop-swatches .swatch, #backdrop-swatches-settings .swatch, #setup-backdrop-swatches .swatch").forEach(b => {
       b.classList.toggle("selected",
         settings.backdrop_type === "color" && b.dataset.value === settings.backdrop_value);
     });
-    document.querySelectorAll("#preset-grid .preset").forEach((b, i) => {
-      const p = PRESETS[i];
-      b.classList.toggle("selected", !!p
-        && settings.theme === p.theme
-        && settings.accent === p.accent
-        && settings.backdrop_type === "color"
-        && settings.backdrop_value === p.backdrop);
+    for (const gridId of ["preset-grid", "preset-grid-settings"]) {
+      document.querySelectorAll("#" + gridId + " .preset").forEach((b, i) => {
+        const p = PRESETS[i];
+        b.classList.toggle("selected", !!p
+          && settings.theme === p.theme
+          && settings.accent === p.accent
+          && settings.backdrop_type === "color"
+          && settings.backdrop_value === p.backdrop);
+      });
+    }
+    // Semua toggle (panel sesuaikan, riwayat, halaman pengaturan) satu
+    // sumber: settings + save(). sidebar_hidden default-nya false,
+    // toggle lain default true.
+    document.querySelectorAll("[data-setting-toggle]").forEach(input => {
+      const kunci = input.dataset.settingToggle;
+      input.checked = kunci === "sidebar_hidden"
+        ? !!settings[kunci]
+        : settings[kunci] !== false;
     });
-    $("toggle-adblock").checked = settings.adblock !== false;
-    $("toggle-history").checked = settings.history_enabled !== false;
-    $("toggle-restore").checked = settings.restore_session !== false;
-    $("history-toggle").checked = settings.history_enabled !== false;
-    if ($("dns-provider").value !== (settings.dns_provider || "")) {
-      $("dns-provider").value = settings.dns_provider || "";
+    for (const id of ["dns-provider", "dns-provider-settings"]) {
+      if ($(id).value !== (settings.dns_provider || "")) {
+        $(id).value = settings.dns_provider || "";
+      }
+    }
+    // Mode tab, lebar sidebar, tombol toolbar (pengaturan > umum).
+    document.querySelectorAll("#tab-mode-seg button").forEach(b => {
+      b.classList.toggle("selected", b.dataset.tabMode === (settings.tab_mode || "top"));
+    });
+    document.querySelectorAll("#sidebar-width-seg button").forEach(b => {
+      b.classList.toggle("selected",
+        Number(b.dataset.sidebarWidthPreset) === Number(settings.sidebar_width));
+    });
+    const tombolTampil = Array.isArray(settings.toolbar_buttons)
+      ? settings.toolbar_buttons
+      : ["bookmark","history","downloads","translate","extension","private"];
+    document.querySelectorAll("[data-toolbar-button]").forEach(input => {
+      input.checked = tombolTampil.includes(input.dataset.toolbarButton);
+    });
+    if (settings.accent) $("accent-custom-settings").value = settings.accent;
+    if (settings.backdrop_type === "color" && settings.backdrop_value) {
+      $("backdrop-custom-settings").value = settings.backdrop_value;
+    }
+    if (settings.backdrop_type === "image" && settings.backdrop_value
+        && document.activeElement !== $("backdrop-url-settings")) {
+      $("backdrop-url-settings").value = settings.backdrop_value;
     }
   }
 
@@ -660,10 +979,14 @@
   makeSwatches("setup-backdrop-swatches", BACKDROPS, c => {
     settings.backdrop_type = "color"; settings.backdrop_value = c; save();
   });
+  makeSwatches("accent-swatches-settings", ACCENTS, c => { settings.accent = c; save(); });
+  makeSwatches("backdrop-swatches-settings", BACKDROPS, c => {
+    settings.backdrop_type = "color"; settings.backdrop_value = c; save();
+  });
 
-  // Grid preset tema.
-  (function () {
-    const grid = $("preset-grid");
+  // Grid preset tema (panel sesuaikan + halaman pengaturan).
+  function buildPresetGrid(gridId) {
+    const grid = $(gridId);
     for (const p of PRESETS) {
       const b = document.createElement("button");
       b.type = "button";
@@ -690,20 +1013,27 @@
       };
       grid.appendChild(b);
     }
-  })();
+  }
+  buildPresetGrid("preset-grid");
+  buildPresetGrid("preset-grid-settings");
 
   // Toggle privasi/pemblokiran + DNS + impor bookmark. Semua tersimpan
   // lewat save() yang sama; strip UI meneruskan ke settings.json.
-  $("toggle-adblock").addEventListener("change", e => { settings.adblock = e.target.checked; save(); });
-  $("toggle-history").addEventListener("change", e => { settings.history_enabled = e.target.checked; save(); });
-  $("toggle-restore").addEventListener("change", e => { settings.restore_session = e.target.checked; save(); });
-  $("dns-provider").addEventListener("change", e => {
-    settings.dns_provider = e.target.value;
+  document.querySelectorAll("[data-setting-toggle]").forEach(input => {
+    input.addEventListener("change", () => {
+      settings[input.dataset.settingToggle] = input.checked;
+      save();
+    });
+  });
+  function setDnsProvider(value, statusEl) {
+    settings.dns_provider = value;
     save();
-    $("dns-status").textContent = settings.dns_provider
+    statusEl.textContent = settings.dns_provider
       ? "dns terenkripsi " + settings.dns_provider + " dipilih. restart arus biar berlaku."
       : "dns bawaan sistem dipilih. restart arus biar berlaku.";
-  });
+  }
+  $("dns-provider").addEventListener("change", e => setDnsProvider(e.target.value, $("dns-status")));
+  $("dns-provider-settings").addEventListener("change", e => setDnsProvider(e.target.value, $("dns-status-settings")));
   (function () {
     const input = $("bookmark-import-file");
     const status = $("bookmark-import-status");
@@ -763,17 +1093,54 @@
     }, 500);
   })();
 
-  document.querySelectorAll("#theme-seg button, #setup-theme-choices .theme-choice").forEach(b => {
+  document.querySelectorAll("#theme-seg button, #theme-seg-settings button, #setup-theme-choices .theme-choice").forEach(b => {
     b.onclick = () => { settings.theme = b.dataset.themeValue; save(); };
   });
   $("accent-custom").addEventListener("input", e => { settings.accent = e.target.value; save(); });
+  $("accent-custom-settings").addEventListener("input", e => { settings.accent = e.target.value; save(); });
   $("accent-reset").onclick = () => { settings.accent = ""; save(); };
+  $("accent-reset-settings").onclick = () => { settings.accent = ""; save(); };
   $("backdrop-custom").addEventListener("input", e => {
+    settings.backdrop_type = "color"; settings.backdrop_value = e.target.value; save();
+  });
+  $("backdrop-custom-settings").addEventListener("input", e => {
     settings.backdrop_type = "color"; settings.backdrop_value = e.target.value; save();
   });
   $("backdrop-reset").onclick = () => {
     settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
   };
+  $("backdrop-reset-settings").onclick = () => {
+    settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
+  };
+  // Pengaturan > umum: mode tab, lebar sidebar, tombol toolbar.
+  // Strip UI memantau localStorage dan meneruskan ke settings.json +
+  // layout Rust, jadi perubahan langsung berlaku.
+  document.querySelectorAll("#tab-mode-seg button").forEach(b => {
+    b.onclick = () => {
+      settings.tab_mode = b.dataset.tabMode;
+      if (settings.tab_mode === "sidebar") settings.sidebar_hidden = false;
+      save();
+    };
+  });
+  document.querySelectorAll("#sidebar-width-seg button").forEach(b => {
+    b.onclick = () => {
+      settings.sidebar_width = Number(b.dataset.sidebarWidthPreset);
+      settings.tab_mode = "sidebar";
+      settings.sidebar_hidden = false;
+      save();
+    };
+  });
+  document.querySelectorAll("[data-toolbar-button]").forEach(input => {
+    input.addEventListener("change", () => {
+      const urutan = ["bookmark","history","downloads","translate","extension","private"];
+      const sekarang = new Set(Array.isArray(settings.toolbar_buttons)
+        ? settings.toolbar_buttons : urutan);
+      if (input.checked) sekarang.add(input.dataset.toolbarButton);
+      else sekarang.delete(input.dataset.toolbarButton);
+      settings.toolbar_buttons = urutan.filter(k => sekarang.has(k));
+      save();
+    });
+  });
   // Jaga-jaga salah kolom: link Chrome Web Store sering ketempel ke kolom
   // gambar latar. Kenali dan arahkan ke kolom extension, jangan diam saja.
   function isExtensionLink(url) {
@@ -781,24 +1148,21 @@
       || /chrome\.google\.com\/webstore/i.test(url)
       || /^[a-p]{32}$/i.test(url.trim());
   }
-  function backdropHint(url) {
-    const status = $("backdrop-status");
+  function backdropHint(url, status, extInput) {
     if (isExtensionLink(url)) {
-      status.textContent = "itu link extension chrome, bukan gambar. link-nya gw pindahin ke kolom extension chrome di bawah, tinggal klik pasang. atau klik tombol puzzle di toolbar.";
-      $("ext-input").value = url;
+      status.textContent = "itu link extension chrome, bukan gambar. link-nya gw pindahin ke kolom extension chrome, tinggal klik pasang. atau klik tombol puzzle di toolbar.";
+      if (extInput) extInput.value = url;
       return true;
     }
     status.textContent = "";
     return false;
   }
-  $("backdrop-url").addEventListener("input", (e) => backdropHint(e.target.value.trim()));
-  $("backdrop-apply").onclick = () => {
-    const url = $("backdrop-url").value.trim();
-    const status = $("backdrop-status");
+  // Satu logika pakai gambar latar buat panel sesuaikan + pengaturan.
+  function applyBackdropImage(urlInput, status, extInput, onExtLink) {
+    const url = urlInput.value.trim();
     if (!url) { status.textContent = "tempel dulu link gambarnya, contoh https://contoh.com/gambar.jpg"; return; }
-    if (backdropHint(url)) {
-      $("ext-input").scrollIntoView({ behavior:"smooth", block:"center" });
-      $("ext-input").focus();
+    if (backdropHint(url, status, extInput)) {
+      if (onExtLink) onExtLink();
       return;
     }
     if (!/^https?:\/\//i.test(url)) {
@@ -822,11 +1186,27 @@
     probe.onerror = gagal;
     setTimeout(gagal, 10000);
     probe.src = url;
-  };
-  $("backdrop-clear").onclick = () => {
+  }
+  function clearBackdropImage(urlInput, status) {
     settings.backdrop_type = "theme"; settings.backdrop_value = "";
-    $("backdrop-url").value = ""; $("backdrop-status").textContent = ""; save();
-  };
+    urlInput.value = ""; status.textContent = ""; save();
+  }
+  $("backdrop-url").addEventListener("input", (e) =>
+    backdropHint(e.target.value.trim(), $("backdrop-status"), $("ext-input")));
+  $("backdrop-apply").onclick = () => applyBackdropImage(
+    $("backdrop-url"), $("backdrop-status"), $("ext-input"), () => {
+      $("ext-input").scrollIntoView({ behavior:"smooth", block:"center" });
+      $("ext-input").focus();
+    });
+  $("backdrop-clear").onclick = () =>
+    clearBackdropImage($("backdrop-url"), $("backdrop-status"));
+  $("backdrop-url-settings").addEventListener("input", (e) =>
+    backdropHint(e.target.value.trim(), $("backdrop-status-settings"), $("ext-settings-input")));
+  $("backdrop-apply-settings").onclick = () => applyBackdropImage(
+    $("backdrop-url-settings"), $("backdrop-status-settings"), $("ext-settings-input"),
+    () => showSettingsCategory("extension"));
+  $("backdrop-clear-settings").onclick = () =>
+    clearBackdropImage($("backdrop-url-settings"), $("backdrop-status-settings"));
 
   $("customize-btn").onclick = () => $("panel").classList.add("open");
   $("panel-close").onclick = () => $("panel").classList.remove("open");
@@ -844,7 +1224,7 @@
     if (e.target === $("ext-popup")) tutupExtPopup();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") tutupExtPopup();
+    if (e.key === "Escape") { tutupExtPopup(); closeShortcutDialog(); }
   });
   $("ext-open-folder").onclick = () => {
     try { localStorage.setItem("arus-ext-open-folder", String(Date.now())); } catch (e) {}
@@ -938,7 +1318,8 @@
   const pageParams = new URLSearchParams(location.search);
   const isPageView = pageParams.get("history") === "1"
     || pageParams.get("downloads") === "1"
-    || pageParams.get("private") === "1";
+    || pageParams.get("private") === "1"
+    || pageParams.get("settings") === "1";
   function formatWaktu(ts) {
     if (!ts) return "";
     try {
@@ -1012,10 +1393,6 @@
         localStorage.setItem("arus-history-clear", JSON.stringify({ ts: Date.now() }));
       } catch (e) {}
     };
-    $("history-toggle").addEventListener("change", e => {
-      settings.history_enabled = e.target.checked;
-      save();
-    });
     render();
     setTimeout(() => $("history-search").focus(), 50);
   })();
@@ -1080,6 +1457,166 @@
     });
   })();
 
+  // ---- shortcut halaman awal ala Chrome ----
+  // Tersimpan lokal (localStorage arus-shortcuts). Belum pernah diubah =
+  // shortcut bawaan; daftar kosong hasil hapus semua tetap kosong.
+  const DEFAULT_SHORTCUTS = [
+    { name:"wikipedia", url:"https://id.wikipedia.org" },
+    { name:"youtube", url:"https://www.youtube.com" },
+    { name:"github", url:"https://github.com" },
+    { name:"spotify", url:"https://open.spotify.com" }
+  ];
+  let shortcuts = null;
+  try {
+    const raw = JSON.parse(localStorage.getItem("arus-shortcuts") || "null");
+    if (Array.isArray(raw)) {
+      shortcuts = raw.filter(x => x && x.name && x.url)
+        .map(x => ({ name:String(x.name), url:String(x.url) }));
+    }
+  } catch (e) {}
+  if (!shortcuts) shortcuts = DEFAULT_SHORTCUTS.slice();
+  function saveShortcuts() {
+    try { localStorage.setItem("arus-shortcuts", JSON.stringify(shortcuts)); } catch (e) {}
+    renderShortcuts();
+  }
+  function shortcutInitial(sc) {
+    const host = sc.url.replace(/^https?:\/\//, "").replace(/^www\./, "");
+    return ((sc.name || host || "?")[0] || "?").toUpperCase();
+  }
+  let editingShortcut = -1;
+  function openShortcutDialog(index) {
+    editingShortcut = index;
+    const sc = index >= 0 ? shortcuts[index] : null;
+    $("shortcut-title").textContent = sc ? "edit shortcut" : "tambah shortcut";
+    $("shortcut-name").value = sc ? sc.name : "";
+    $("shortcut-url").value = sc ? sc.url : "";
+    $("shortcut-status").textContent = "";
+    $("shortcut-delete").style.display = sc ? "" : "none";
+    $("shortcut-dialog").classList.add("open");
+    setTimeout(() => $(sc ? "shortcut-name" : "shortcut-url").focus(), 50);
+  }
+  function closeShortcutDialog() {
+    $("shortcut-dialog").classList.remove("open");
+    editingShortcut = -1;
+  }
+  function renderShortcuts() {
+    const box = $("tiles");
+    box.innerHTML = "";
+    shortcuts.forEach((sc, i) => {
+      const tile = document.createElement("a");
+      tile.className = "tile";
+      tile.href = sc.url;
+      tile.title = sc.url;
+      const circle = document.createElement("span");
+      circle.className = "circle";
+      circle.textContent = shortcutInitial(sc);
+      tile.appendChild(circle);
+      const label = document.createElement("span");
+      label.className = "tile-label";
+      label.textContent = sc.name;
+      tile.appendChild(label);
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "tile-edit";
+      edit.title = "edit/hapus shortcut";
+      edit.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+      edit.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openShortcutDialog(i); };
+      tile.appendChild(edit);
+      box.appendChild(tile);
+    });
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "tile tile-add";
+    add.title = "tambah shortcut";
+    const circle = document.createElement("span");
+    circle.className = "circle";
+    circle.textContent = "+";
+    add.appendChild(circle);
+    const label = document.createElement("span");
+    label.className = "tile-label";
+    label.textContent = "tambah";
+    add.appendChild(label);
+    add.onclick = () => openShortcutDialog(-1);
+    box.appendChild(add);
+  }
+  $("shortcut-cancel").onclick = closeShortcutDialog;
+  $("shortcut-dialog").addEventListener("click", (e) => {
+    if (e.target === $("shortcut-dialog")) closeShortcutDialog();
+  });
+  $("shortcut-delete").onclick = () => {
+    if (editingShortcut >= 0) shortcuts.splice(editingShortcut, 1);
+    closeShortcutDialog();
+    saveShortcuts();
+  };
+  $("shortcut-save").onclick = () => {
+    let url = $("shortcut-url").value.trim();
+    let name = $("shortcut-name").value.trim();
+    if (!url) { $("shortcut-status").textContent = "url-nya diisi dulu."; return; }
+    if (!/^https?:\/\//i.test(url)) {
+      if (/\s/.test(url) || !/\./.test(url)) {
+        $("shortcut-status").textContent = "url tidak valid, contoh youtube.com atau https://youtube.com";
+        return;
+      }
+      url = "https://" + url;
+    }
+    if (!name) {
+      name = url.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+    }
+    const sc = { name: name.slice(0, 40), url };
+    if (editingShortcut >= 0) shortcuts[editingShortcut] = sc;
+    else shortcuts.push(sc);
+    closeShortcutDialog();
+    saveShortcuts();
+  };
+  for (const id of ["shortcut-name", "shortcut-url"]) {
+    $(id).addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("shortcut-save").click();
+      if (e.key === "Escape") closeShortcutDialog();
+    });
+  }
+  renderShortcuts();
+
+  // Sapaan khas Arus di halaman awal, ngikut jam lokal.
+  (function () {
+    const jam = new Date().getHours();
+    $("greeting").textContent =
+      jam < 4 ? "masih melek? mau ke mana?" :
+      jam < 11 ? "pagi, mau ke mana?" :
+      jam < 15 ? "siang, mau ke mana?" :
+      jam < 19 ? "sore, mau ke mana?" :
+      "malam, mau ke mana?";
+  })();
+
+  // ---- halaman pengaturan (arus://settings) ----
+  function showSettingsCategory(cat) {
+    document.querySelectorAll("[data-settings-cat]").forEach(b => {
+      b.classList.toggle("selected", b.dataset.settingsCat === cat);
+    });
+    document.querySelectorAll("[data-settings-section]").forEach(sec => {
+      sec.classList.toggle("open", sec.dataset.settingsSection === cat);
+    });
+  }
+  document.querySelectorAll("[data-settings-cat]").forEach(b => {
+    b.onclick = () => showSettingsCategory(b.dataset.settingsCat);
+  });
+  showSettingsCategory("umum");
+  if (pageParams.get("settings") === "1") {
+    $("view-settings").classList.add("open");
+  }
+  $("settings-downloads-folder").onclick = () => {
+    try { localStorage.setItem("arus-downloads-open-folder", String(Date.now())); } catch (e) {}
+  };
+  $("settings-downloads-page").onclick = () => {
+    try {
+      localStorage.setItem("arus-navigate-request",
+        JSON.stringify({ ts: Date.now(), input: "arus://downloads" }));
+    } catch (e) {}
+  };
+  $("ext-settings-folder").onclick = () => {
+    try { localStorage.setItem("arus-ext-open-folder", String(Date.now())); } catch (e) {}
+  };
+  $("setup-rerun-settings").onclick = () => openSetup(0);
+
   apply();
   const params = new URLSearchParams(location.search);
   // Setup tidak boleh menutupi halaman internal (extension/riwayat/
@@ -1100,7 +1637,8 @@
     // Rust, hasilnya ditulis balik dan dipantau di sini.
     var boxes = [document.getElementById("ext-list"),
                  document.getElementById("setup-ext-list"),
-                 document.getElementById("ext-popup-list")];
+                 document.getElementById("ext-popup-list"),
+                 document.getElementById("ext-settings-list")];
     function renderList(list) {
       boxes.forEach(function (box) {
         if (!box) return;
@@ -1132,7 +1670,10 @@
         status: document.getElementById("ext-popup-status") },
       { btn: document.getElementById("setup-ext-install"),
         input: document.getElementById("setup-ext-input"),
-        status: document.getElementById("setup-ext-status") }
+        status: document.getElementById("setup-ext-status") },
+      { btn: document.getElementById("ext-settings-install"),
+        input: document.getElementById("ext-settings-input"),
+        status: document.getElementById("ext-settings-status") }
     ].filter(function (f) { return f.btn && f.input && f.status; });
     var menunggu = 0;
     var dipasangSesiIni = 0;

@@ -9,20 +9,27 @@
   :root, [data-theme="dark"] {
     --tabstrip:#202124; --toolbar:#35363a; --tab-active:#35363a;
     --text:#e8eaed; --muted:#9aa0a6; --hover:rgba(232,234,237,.10);
-    --omnibox:#202124; --border:#4a4c4f; --accent:#8ab4f8;
+    --omnibox:#202124; --border:#4a4c4f; --accent:#35c4b5;
     --favicon-bg:#4a4c4f;
   }
   [data-theme="light"] {
     --tabstrip:#dee1e6; --toolbar:#ffffff; --tab-active:#ffffff;
     --text:#1f1f1f; --muted:#5f6368; --hover:rgba(60,64,67,.10);
-    --omnibox:#f0f4f9; --border:#dadce0; --accent:#1a73e8;
+    --omnibox:#f0f4f9; --border:#dadce0; --accent:#0f766e;
     --favicon-bg:#e8eaed;
   }
   * { box-sizing:border-box; margin:0; padding:0; }
   body {
     font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;
     background:var(--tabstrip); color:var(--text);
-    height:118px; overflow:hidden; user-select:none;
+    /* Mode atas: webview strip setinggi 118px. Mode sidebar: webview
+       strip sebesar jendela, sidebar kiri + bar atas yang terlihat,
+       sisanya tertutup webview tab (digeser x selebar sidebar di Rust). */
+    height:100vh; overflow:hidden; user-select:none;
+    display:flex; flex-direction:row;
+  }
+  #main-col {
+    flex:1 1 auto; min-width:0;
     display:flex; flex-direction:column;
   }
   svg { display:block; }
@@ -145,9 +152,176 @@
   .bm .del { color:var(--muted); font-size:12px; padding:0 2px; }
   .bm .del:hover { color:var(--text); }
   .bm-empty { font-size:12px; color:var(--muted); padding-left:4px; }
+
+  /* ---- sidebar tab vertikal ala Arc (mode sidebar) ---- */
+  #sidebar { display:none; }
+  body.sidebar #sidebar {
+    display:flex; flex-direction:column; flex:none; position:relative;
+    width:var(--sidebar-width,232px);
+    background:var(--tabstrip); border-right:1px solid var(--border);
+  }
+  body.sidebar.sidebar-hidden #sidebar { display:none; }
+  body.sidebar #drag-spacer { flex:1 1 auto; width:auto; }
+  #sidebar-head {
+    display:flex; align-items:center; gap:2px; height:40px; flex:none;
+    padding:0 6px 0 14px;
+  }
+  #sidebar-logo { flex:1; font-size:15px; font-weight:600; }
+  /* Ciri khas Arus: garis aliran tipis warna aksen, flat tanpa gradasi. */
+  .flow-line { display:block; color:var(--accent); opacity:.85; }
+  #sidebar .flow-line { width:calc(100% - 28px); height:10px; margin:0 14px 4px; flex:none; }
+  body.sidebar .tab.active { box-shadow:inset 2px 0 0 var(--accent); }
+  body.sidebar .tab.private { box-shadow:inset 2px 0 0 #e37400; }
+  /* Countdown privat di sidebar sudah ada di baris host (ember · mm:ss). */
+  body.sidebar .tab .countdown { display:none; }
+  #sidebar-logo .dot { color:var(--accent); }
+  .side-icon-btn {
+    border:none; background:none; color:var(--muted); cursor:pointer; flex:none;
+    width:28px; height:28px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .side-icon-btn:hover { background:var(--hover); color:var(--text); }
+  #sidebar-scroll { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; padding-bottom:8px; }
+  #sidebar-scroll::-webkit-scrollbar { width:8px; }
+  #sidebar-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+  .side-label {
+    font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); padding:12px 14px 4px;
+  }
+  .side-hint { font-size:12px; color:var(--muted); padding:2px 14px 6px; line-height:1.45; }
+  #pinned { display:flex; flex-direction:column; gap:2px; padding:0 8px; }
+  .pinned-item {
+    display:flex; align-items:center; gap:8px; height:34px; padding:0 6px 0 10px;
+    border-radius:8px; color:var(--muted); font-size:12.5px; cursor:pointer;
+    border:none; background:none; font-family:inherit; text-align:left; width:100%;
+  }
+  .pinned-item:hover { background:var(--hover); color:var(--text); }
+  .pinned-item.active { background:var(--tab-active); color:var(--text); }
+  .pinned-item .favicon {
+    flex:none; width:16px; height:16px; border-radius:50%;
+    background:var(--favicon-bg); color:var(--accent);
+    font-size:10px; font-weight:600; line-height:16px; text-align:center;
+    text-transform:uppercase;
+  }
+  .pinned-item .title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pinned-item .unpin {
+    flex:none; border:none; background:none; color:inherit; cursor:pointer;
+    width:20px; height:20px; border-radius:50%; font-size:14px; line-height:1;
+    display:flex; align-items:center; justify-content:center; opacity:0;
+  }
+  .pinned-item:hover .unpin { opacity:1; }
+  .pinned-item .unpin:hover { background:var(--hover); }
+  /* Daftar tab yang sama (#tabs dipindah DOM-nya), jadi vertikal. */
+  body.sidebar #tabs {
+    flex-direction:column; align-items:stretch; overflow:visible;
+    padding:0 8px; gap:2px; flex:none;
+  }
+  body.sidebar .tab {
+    flex:none; max-width:none; min-width:0; width:100%; height:44px;
+    border-radius:8px; padding:0 6px 0 10px;
+  }
+  .tab .tab-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .tab .host { display:none; }
+  body.sidebar .tab .host {
+    display:block; font-size:11px; color:var(--muted);
+    overflow:hidden; text-overflow:ellipsis;
+  }
+  .tab .pin { display:none; }
+  body.sidebar .tab .pin {
+    flex:none; border:none; background:none; color:var(--muted); cursor:pointer;
+    width:22px; height:22px; border-radius:50%; padding:0;
+    display:flex; align-items:center; justify-content:center; opacity:0;
+  }
+  body.sidebar .tab:hover .pin, body.sidebar .tab .pin.pinned { opacity:1; }
+  body.sidebar .tab .pin:hover { background:var(--hover); color:var(--text); }
+  body.sidebar .tab .pin.pinned { color:var(--accent); }
+  .group-head { display:none; }
+  body.sidebar .group-head {
+    display:flex; align-items:center; gap:6px; width:100%;
+    padding:8px 10px 4px; border:none; background:none; cursor:pointer;
+    color:var(--muted); font-family:inherit; font-size:11.5px; font-weight:600;
+    text-align:left;
+  }
+  body.sidebar .group-head:hover { color:var(--text); }
+  .group-head .chev { display:flex; transition:transform .15s ease; }
+  .group-head.collapsed .chev { transform:rotate(-90deg); }
+  .group-head .glabel { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .group-head .gcount {
+    flex:none; font-size:10.5px; padding:1px 7px; border-radius:999px;
+    border:1px solid var(--border);
+  }
+  body.sidebar .tab.in-group { margin-left:10px; width:calc(100% - 10px); }
+  #newtab .newtab-label { display:none; }
+  body.sidebar #newtab {
+    width:100%; height:34px; margin:4px 0 0; border-radius:8px;
+    justify-content:flex-start; gap:8px; padding:0 10px;
+    font-family:inherit; font-size:12.5px;
+  }
+  body.sidebar #newtab .newtab-label { display:inline; }
+  #sidebar-foot {
+    flex:none; padding:8px; border-top:1px solid var(--border);
+    display:flex; flex-direction:column; gap:2px;
+  }
+  .side-action {
+    display:flex; align-items:center; gap:8px; height:34px; padding:0 10px;
+    border:none; border-radius:8px; background:none; color:var(--muted);
+    cursor:pointer; font-family:inherit; font-size:12.5px; text-align:left;
+  }
+  .side-action:hover { background:var(--hover); color:var(--text); }
+  .side-action .spacer { flex:1; }
+  .side-presets { display:flex; gap:4px; padding:4px 2px 0; }
+  .side-presets button {
+    flex:1; padding:5px 0; border:1px solid var(--border); border-radius:999px;
+    background:none; color:var(--muted); cursor:pointer;
+    font-family:inherit; font-size:11.5px;
+  }
+  .side-presets button:hover { background:var(--hover); color:var(--text); }
+  .side-presets button.selected { border-color:var(--accent); color:var(--accent); }
+  #sidebar-resize {
+    position:absolute; top:0; right:0; width:8px; height:100%;
+    cursor:ew-resize; z-index:5;
+  }
+  #sidebar-resize:hover, #sidebar-resize.dragging {
+    background:linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+  }
+  /* Toast: di mode sidebar pojok kanan bawah tertutup webview tab,
+     jadi pindah ke dalam sidebar / bar atas. */
+  body.sidebar #toast {
+    right:auto; left:12px; bottom:12px;
+    max-width:calc(var(--sidebar-width,232px) - 24px);
+  }
+  body.sidebar.sidebar-hidden #toast {
+    left:auto; right:12px; bottom:auto; top:84px; max-width:min(420px,90vw);
+  }
 </style>
 </head>
 <body>
+  <aside id="sidebar" aria-label="sidebar tab">
+    <div id="sidebar-head" data-tauri-drag-region>
+      <span id="sidebar-logo">Arus<span class="dot">.</span></span>
+      <button class="side-icon-btn" id="sidebar-mode-top" title="kembali ke tab di atas"></button>
+      <button class="side-icon-btn" id="sidebar-hide" title="sembunyikan sidebar (tombol sidebar di toolbar buat menampilkan lagi)"></button>
+    </div>
+    <svg class="flow-line" viewBox="0 0 220 12" preserveAspectRatio="none" aria-hidden="true"><path d="M2 8 C 40 2, 70 12, 110 6 S 180 2, 218 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <div id="sidebar-scroll">
+      <div class="side-label">favorit</div>
+      <div id="pinned"></div>
+      <div class="side-label">tab</div>
+      <div id="sidebar-tabs"></div>
+    </div>
+    <div id="sidebar-foot">
+      <button class="side-action" id="side-newtab" type="button"></button>
+      <button class="side-action" id="side-private" type="button"></button>
+      <button class="side-action" id="side-settings" type="button"></button>
+      <div class="side-presets" title="lebar sidebar, atau geser tepi kanan sidebar">
+        <button type="button" data-sidebar-width="176">sempit</button>
+        <button type="button" data-sidebar-width="232">sedang</button>
+        <button type="button" data-sidebar-width="300">lebar</button>
+      </div>
+    </div>
+    <div id="sidebar-resize" title="geser buat ubah lebar sidebar"></div>
+  </aside>
+  <div id="main-col">
   <div id="tabstrip" data-tauri-drag-region>
     <div id="tabs" data-tauri-drag-region></div>
     <div id="drag-spacer" data-tauri-drag-region title="geser buat pindah jendela, dobel-klik buat maximize"></div>
@@ -158,6 +332,7 @@
     </div>
   </div>
   <div id="toolbar">
+    <button class="btn" id="sidebar-toggle" title="sidebar tab vertikal ala arc: tampil/sembunyi (ctrl+shift+s)"></button>
     <button class="btn" id="back" title="kembali (alt+←)"></button>
     <button class="btn" id="forward" title="maju (alt+→)"></button>
     <button class="btn" id="reload" title="muat ulang (ctrl+r)"></button>
@@ -173,10 +348,11 @@
     <button class="btn" id="downloads" title="unduhan"></button>
     <button class="btn" id="translate" title="terjemahkan halaman ini ke bahasa indonesia lewat google translate"></button>
     <button class="btn" id="ext" title="extension chrome: pasang dari chrome web store"></button>
-    <button class="btn" id="palette" title="sesuaikan warna, latar, privasi, dns"></button>
+    <button class="btn" id="palette" title="pengaturan (ctrl+,)"></button>
     <button class="btn" id="theme" title="ganti tema terang/gelap"></button>
   </div>
   <div id="bookmarks"></div>
+  </div>
   <div id="toast" role="status"></div>
 <script>
   const invoke = window.__TAURI__.core.invoke;
@@ -184,7 +360,9 @@
   let tabs = [];
   let bookmarks = [];
   let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false,
-                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"" };
+                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"",
+                   tab_mode:"top", sidebar_width:232, sidebar_hidden:false, pinned_tabs:[],
+                   toolbar_buttons:["bookmark","history","downloads","translate","extension","private"] };
   const $ = (id) => document.getElementById(id);
 
   const ICONS = {
@@ -204,13 +382,26 @@
     flame:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/></svg>',
     history:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7 7 7 0 0 1-7-7H4a9 9 0 1 0 9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
     download:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
-    translate:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.26 3.41-2.87 4.65-4.53H17V6h-7V4h-2v2H1v2h11.17C11.06 9.38 9.89 10.64 8.86 11.5l-2.96-2.94-1.41 1.41 3.19 3.19c-.96.66-1.86 1.29-2.6 1.84H3v2h2.09c1.41-.93 2.81-1.8 4.16-2.57l2.2 2.19 1.41-1.41zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>'
+    translate:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.26 3.41-2.87 4.65-4.53H17V6h-7V4h-2v2H1v2h11.17C11.06 9.38 9.89 10.64 8.86 11.5l-2.96-2.94-1.41 1.41 3.19 3.19c-.96.66-1.86 1.29-2.6 1.84H3v2h2.09c1.41-.93 2.81-1.8 4.16-2.57l2.2 2.19 1.41-1.41zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
+    sidebar:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm2 0v14h4V5H5z"/></svg>',
+    gear:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.49.49 0 0 0 .12-.64l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7.03 7.03 0 0 0-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.84a.48.48 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.64l1.92 3.32c.14.24.42.34.59.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.22.1.45 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/></svg>',
+    pin:'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 9V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v5a5 5 0 0 1-2 4v2h5v6a1 1 0 0 0 2 0v-6h5v-2a5 5 0 0 1-2-4z"/></svg>',
+    chevLeft:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>',
+    chevDown:'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>',
+    tabTop:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zm2 0v4h14V5H5z"/></svg>',
+    wave:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9c2.7-3.6 5.3-3.6 8 0s5.3 3.6 8 0 3-2.4 4-1.2"/><path d="M2 16c2.7-3.6 5.3-3.6 8 0s5.3 3.6 8 0 3-2.4 4-1.2" opacity=".55"/></svg>'
   };
   $("back").innerHTML = ICONS.back;
   $("forward").innerHTML = ICONS.forward;
   $("reload").innerHTML = ICONS.reload;
   $("home").innerHTML = ICONS.home;
-  $("palette").innerHTML = ICONS.palette;
+  $("palette").innerHTML = ICONS.gear;
+  $("sidebar-toggle").innerHTML = ICONS.sidebar;
+  $("sidebar-hide").innerHTML = ICONS.chevLeft;
+  $("sidebar-mode-top").innerHTML = ICONS.tabTop;
+  $("side-newtab").innerHTML = ICONS.plus + "<span>tab baru</span>";
+  $("side-private").innerHTML = ICONS.flame + "<span>tab privat/ember</span>";
+  $("side-settings").innerHTML = ICONS.gear + "<span>pengaturan</span>";
   $("ext").innerHTML = ICONS.puzzle;
   $("private").innerHTML = ICONS.flame;
   $("history").innerHTML = ICONS.history;
@@ -265,6 +456,24 @@
     return Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0");
   }
 
+  const TOOLBAR_BUTTONS = { bookmark:"star", history:"history", downloads:"downloads",
+                            translate:"translate", extension:"ext", private:"private" };
+  function sidebarMode() { return settings.tab_mode === "sidebar"; }
+  function hostOf(url) {
+    if (url.startsWith("arus://")) return "arus";
+    return url.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] || url;
+  }
+  // #tabs yang sama dipindah DOM-nya: di tabstrip (mode atas) atau di
+  // sidebar (mode sidebar). Satu daftar, satu logika render.
+  function placeTabs() {
+    const box = $("tabs");
+    if (sidebarMode()) {
+      if (box.parentNode !== $("sidebar-tabs")) $("sidebar-tabs").appendChild(box);
+    } else if (box.parentNode !== $("tabstrip")) {
+      $("tabstrip").insertBefore(box, $("drag-spacer"));
+    }
+  }
+
   function applySettings(s, persist) {
     settings = Object.assign({}, settings, s);
     document.documentElement.dataset.theme = settings.theme === "light" ? "light" : "dark";
@@ -274,50 +483,202 @@
       document.documentElement.style.removeProperty("--accent");
     }
     $("theme").innerHTML = settings.theme === "dark" ? ICONS.sun : ICONS.moon;
+    // Sidebar: mode, sembunyi, lebar (Rust menggeser webview tab
+    // selebar ini pas settings_set; CSS var harus sama persis).
+    const lebar = Math.max(160, Math.min(360, Number(settings.sidebar_width) || 232));
+    settings.sidebar_width = lebar;
+    document.body.classList.toggle("sidebar", sidebarMode());
+    document.body.classList.toggle("sidebar-hidden", !!settings.sidebar_hidden);
+    document.documentElement.style.setProperty("--sidebar-width", lebar + "px");
+    document.querySelectorAll(".side-presets button").forEach(b => {
+      b.classList.toggle("selected", Number(b.dataset.sidebarWidth) === lebar);
+    });
+    placeTabs();
+    // Tombol toolbar yang tampil (pengaturan > umum).
+    const tampil = Array.isArray(settings.toolbar_buttons)
+      ? settings.toolbar_buttons
+      : Object.keys(TOOLBAR_BUTTONS);
+    for (const [kunci, id] of Object.entries(TOOLBAR_BUTTONS)) {
+      $(id).style.display = tampil.includes(kunci) ? "" : "none";
+    }
+    renderPinned();
+    renderTabs();
     // Cermin ke localStorage: halaman awal (webview lain, origin sama)
     // membaca dari sini; panel kustomisasi di sana menulis ke sini juga.
     try { localStorage.setItem("arus-settings", JSON.stringify(settings)); } catch (e) {}
     if (persist) invoke("settings_set", { settings });
   }
 
-  function renderTabs() {
-    const box = $("tabs");
+  // Grup tab sidebar: otomatis per host (2+ tab host sama jadi satu
+  // grup berlabel host, bisa di-collapse). Murni tampilan, urutan tab
+  // asli tidak diubah di Rust/session. Collapse tersimpan lokal.
+  let collapsedGroups = new Set();
+  try {
+    collapsedGroups = new Set(JSON.parse(localStorage.getItem("arus-collapsed-groups") || "[]"));
+  } catch (e) {}
+  function saveCollapsedGroups() {
+    try { localStorage.setItem("arus-collapsed-groups", JSON.stringify([...collapsedGroups])); } catch (e) {}
+  }
+  function isPinned(url) {
+    return (settings.pinned_tabs || []).some(p => p.url === url);
+  }
+  function togglePin(t) {
+    if (t.private || t.url === "arus://private") {
+      showToast("tab privat tidak bisa di-pin");
+      return;
+    }
+    const list = (settings.pinned_tabs || []).slice();
+    const i = list.findIndex(p => p.url === t.url);
+    if (i >= 0) list.splice(i, 1);
+    else list.push({ title: t.title, url: t.url });
+    applySettings({ pinned_tabs: list }, true);
+  }
+  function renderPinned() {
+    const box = $("pinned");
+    if (!box) return;
     box.innerHTML = "";
-    for (const t of tabs) {
-      const el = document.createElement("div");
-      el.className = "tab" + (t.active ? " active" : "") + (t.sleeping ? " sleeping" : "")
-        + (t.private ? " private" : "");
-      el.title = t.url + (t.sleeping ? " (tidur, klik buat bangun)" : "")
-        + (t.private ? " (tab privat/ember, menutup sendiri dalam " + mmss(t.private_left_secs) + ")" : "");
+    const list = settings.pinned_tabs || [];
+    if (!list.length) {
+      const hint = document.createElement("div");
+      hint.className = "side-hint";
+      hint.textContent = "belum ada favorit — arahkan ke tab lalu klik ikon pin.";
+      box.appendChild(hint);
+      return;
+    }
+    const a = activeTab();
+    for (const pin of list) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "pinned-item" + (a && a.url === pin.url ? " active" : "");
+      el.title = pin.url;
       const fav = document.createElement("span");
       fav.className = "favicon";
-      fav.textContent = initialOf(t.url, t.title);
+      fav.textContent = initialOf(pin.url, pin.title);
       el.appendChild(fav);
       const title = document.createElement("span");
       title.className = "title";
-      title.textContent = t.title;
+      title.textContent = pin.title;
       el.appendChild(title);
-      if (t.sleeping) {
-        const z = document.createElement("span");
-        z.className = "zzz";
-        z.innerHTML = ICONS.moon.replace('width="18" height="18"', 'width="12" height="12"');
-        el.appendChild(z);
-      }
-      if (t.private) {
-        const cd = document.createElement("span");
-        cd.className = "countdown";
-        cd.textContent = mmss(t.private_left_secs);
-        el.appendChild(cd);
-      }
-      const close = document.createElement("button");
-      close.className = "close"; close.textContent = "×"; close.title = "tutup tab";
-      close.onclick = (e) => { e.stopPropagation(); invoke("tab_close", { id: t.id }).then(setTabs); };
-      el.appendChild(close);
-      el.onclick = () => { if (!t.active) invoke("tab_activate", { id: t.id }).then(setTabs); };
+      const unpin = document.createElement("span");
+      unpin.className = "unpin"; unpin.textContent = "×"; unpin.title = "lepas pin";
+      unpin.onclick = (e) => {
+        e.stopPropagation();
+        applySettings({ pinned_tabs: list.filter(p => p.url !== pin.url) }, true);
+      };
+      el.appendChild(unpin);
+      el.onclick = () => {
+        const open = tabs.find(t => t.url === pin.url);
+        if (open) invoke("tab_activate", { id: open.id }).then(setTabs);
+        else invoke("tab_new", { input: pin.url }).then(setTabs);
+      };
       box.appendChild(el);
     }
+  }
+
+  function tabElement(t, inGroup) {
+    const el = document.createElement("div");
+    el.className = "tab" + (t.active ? " active" : "") + (t.sleeping ? " sleeping" : "")
+      + (t.private ? " private" : "") + (inGroup ? " in-group" : "");
+    el.title = t.url + (t.sleeping ? " (tidur, klik buat bangun)" : "")
+      + (t.private ? " (tab privat/ember, menutup sendiri dalam " + mmss(t.private_left_secs) + ")" : "");
+    const fav = document.createElement("span");
+    fav.className = "favicon";
+    fav.textContent = initialOf(t.url, t.title);
+    el.appendChild(fav);
+    const text = document.createElement("span");
+    text.className = "tab-text";
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = t.title;
+    text.appendChild(title);
+    const host = document.createElement("span");
+    host.className = "host";
+    host.textContent = t.private ? "ember · " + mmss(t.private_left_secs) : hostOf(t.url);
+    text.appendChild(host);
+    el.appendChild(text);
+    if (t.sleeping) {
+      const z = document.createElement("span");
+      z.className = "zzz";
+      z.innerHTML = ICONS.wave;
+      z.title = "tab tidur, klik buat bangun";
+      el.appendChild(z);
+    }
+    if (t.private) {
+      const cd = document.createElement("span");
+      cd.className = "countdown";
+      cd.textContent = mmss(t.private_left_secs);
+      el.appendChild(cd);
+    }
+    const pin = document.createElement("button");
+    pin.className = "pin" + (isPinned(t.url) ? " pinned" : "");
+    pin.innerHTML = ICONS.pin;
+    pin.title = isPinned(t.url) ? "lepas pin dari favorit" : "pin ke favorit sidebar";
+    pin.onclick = (e) => { e.stopPropagation(); togglePin(t); };
+    el.appendChild(pin);
+    const close = document.createElement("button");
+    close.className = "close"; close.textContent = "×"; close.title = "tutup tab";
+    close.onclick = (e) => { e.stopPropagation(); invoke("tab_close", { id: t.id }).then(setTabs); };
+    el.appendChild(close);
+    el.onclick = () => { if (!t.active) invoke("tab_activate", { id: t.id }).then(setTabs); };
+    return el;
+  }
+
+  function renderTabs() {
+    const box = $("tabs");
+    box.innerHTML = "";
+    if (sidebarMode()) {
+      // Kelompokkan per host; grup muncul di posisi tab pertamanya.
+      const perHost = new Map();
+      for (const t of tabs) {
+        const h = hostOf(t.url);
+        if (!perHost.has(h)) perHost.set(h, []);
+        perHost.get(h).push(t);
+      }
+      const emitted = new Set();
+      for (const t of tabs) {
+        const h = hostOf(t.url);
+        const grup = perHost.get(h);
+        if (grup.length < 2) {
+          box.appendChild(tabElement(t, false));
+          continue;
+        }
+        if (emitted.has(h)) continue;
+        emitted.add(h);
+        const collapsed = collapsedGroups.has(h);
+        const head = document.createElement("button");
+        head.type = "button";
+        head.className = "group-head" + (collapsed ? " collapsed" : "");
+        head.title = collapsed ? "buka grup " + h : "tutup grup " + h;
+        const chev = document.createElement("span");
+        chev.className = "chev";
+        chev.innerHTML = ICONS.chevDown;
+        head.appendChild(chev);
+        const label = document.createElement("span");
+        label.className = "glabel";
+        label.textContent = h;
+        head.appendChild(label);
+        const count = document.createElement("span");
+        count.className = "gcount";
+        count.textContent = grup.length;
+        head.appendChild(count);
+        head.onclick = () => {
+          if (collapsedGroups.has(h)) collapsedGroups.delete(h);
+          else collapsedGroups.add(h);
+          saveCollapsedGroups();
+          renderTabs();
+        };
+        box.appendChild(head);
+        if (!collapsed) {
+          for (const gt of grup) box.appendChild(tabElement(gt, true));
+        }
+      }
+    } else {
+      for (const t of tabs) box.appendChild(tabElement(t, false));
+    }
     const plus = document.createElement("button");
-    plus.id = "newtab"; plus.innerHTML = ICONS.plus; plus.title = "tab baru (ctrl+t)";
+    plus.id = "newtab";
+    plus.innerHTML = ICONS.plus + '<span class="newtab-label">tab baru</span>';
+    plus.title = "tab baru (ctrl+t)";
     plus.onclick = () => invoke("tab_new", {}).then(setTabs);
     box.appendChild(plus);
     const a = activeTab();
@@ -326,6 +687,7 @@
     }
     $("omni-icon").innerHTML = a && a.url.startsWith("https://") ? ICONS.lock : ICONS.search;
     renderStar();
+    renderPinned();
   }
 
   function setTabs(list) { if (Array.isArray(list)) { tabs = list; renderTabs(); } }
@@ -378,7 +740,55 @@
   $("forward").onclick = () => invoke("tab_forward");
   $("reload").onclick = () => invoke("tab_reload");
   $("home").onclick = () => { extPopupOpen = false; invoke("tab_navigate", { input: "arus://home" }).then(setTabs); };
-  $("palette").onclick = () => invoke("tab_navigate", { input: "arus://customize" }).then(setTabs);
+  // Roda gigi toolbar membuka halaman pengaturan penuh (arus://settings);
+  // panel sesuaikan lama tetap jadi jalan pintas dari halaman awal.
+  $("palette").onclick = () => invoke("tab_new", { input: "arus://settings" }).then(setTabs);
+  // Tombol sidebar: mode atas -> sidebar tampil -> sidebar sembunyi -> tampil.
+  function cycleSidebar() {
+    if (!sidebarMode()) applySettings({ tab_mode:"sidebar", sidebar_hidden:false }, true);
+    else applySettings({ sidebar_hidden: !settings.sidebar_hidden }, true);
+  }
+  $("sidebar-toggle").onclick = cycleSidebar;
+  $("sidebar-hide").onclick = () => applySettings({ sidebar_hidden:true }, true);
+  $("sidebar-mode-top").onclick = () => applySettings({ tab_mode:"top" }, true);
+  $("side-newtab").onclick = () => invoke("tab_new", {}).then(setTabs);
+  $("side-private").onclick = () => invoke("tab_new", { input: "arus://private" }).then(setTabs);
+  $("side-settings").onclick = () => invoke("tab_new", { input: "arus://settings" }).then(setTabs);
+  document.querySelectorAll(".side-presets button").forEach(b => {
+    b.onclick = () => applySettings({ sidebar_width: Number(b.dataset.sidebarWidth) }, true);
+  });
+  // Geser tepi kanan sidebar buat ubah lebar. Persist di-throttle selama
+  // geser biar webview tab (digeser Rust) mengikuti, final pas dilepas.
+  (function () {
+    const handle = $("sidebar-resize");
+    let dragging = false;
+    let lastPersist = 0;
+    handle.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      handle.classList.add("dragging");
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const lebar = Math.max(160, Math.min(360, Math.round(e.clientX)));
+      document.documentElement.style.setProperty("--sidebar-width", lebar + "px");
+      const now = Date.now();
+      if (now - lastPersist > 70) {
+        lastPersist = now;
+        applySettings({ sidebar_width: lebar }, true);
+      }
+    });
+    const selesai = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove("dragging");
+      const lebar = Math.max(160, Math.min(360, Math.round(e.clientX)));
+      applySettings({ sidebar_width: lebar }, true);
+    };
+    handle.addEventListener("pointerup", selesai);
+    handle.addEventListener("pointercancel", selesai);
+  })();
   let extPopupOpen = false;
   $("ext").onclick = () => {
     extPopupOpen = !extPopupOpen;
@@ -426,6 +836,8 @@
     if (e.ctrlKey && e.key.toLowerCase() === "h") { e.preventDefault(); invoke("tab_new", { input: "arus://history" }).then(setTabs); }
     if (e.ctrlKey && e.key.toLowerCase() === "l") { e.preventDefault(); $("addr").focus(); $("addr").select(); }
     if (e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); invoke("tab_reload"); }
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "s") { e.preventDefault(); cycleSidebar(); }
+    if (e.ctrlKey && e.key === ",") { e.preventDefault(); invoke("tab_new", { input: "arus://settings" }).then(setTabs); }
     if (e.altKey && e.key === "ArrowLeft") invoke("tab_back");
     if (e.altKey && e.key === "ArrowRight") invoke("tab_forward");
   });

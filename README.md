@@ -13,6 +13,27 @@ sekelas Google, butuh puluhan GB source dan mesin build khusus. Yang dipakai Aru
 Jadi halaman web dirender engine Chromium beneran, sedangkan jendela, tab, toolbar, dan
 logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratusan MB.
 
+## Ciri khas Arus
+
+Arah UI-nya ngambil yang enak dari browser lain — daftar tab vertikal
+ala sidebar Arc (di HP jadi drawer yang digeser masuk), halaman awal
+ala Chrome, pengaturan berkategori ala Edge — tapi identitasnya punya
+Arus sendiri, konsisten di Windows dan Android (Capacitor):
+
+- **Logo teks `Arus.`** — titiknya selalu warna aksen.
+- **Aksen bawaan teal sungai** — `#0e7c86` di tema terang, `#4cc3cf`
+  di tema gelap. Ini default-nya kalau kamu belum custom; preset tema
+  dan warna bebas tetap bisa dipakai kapan aja.
+- **Garis aliran** — garis lengkung tipis flat warna aksen (tanpa
+  gradasi) di header drawer tab, di bawah logo halaman awal, dan di
+  header pengaturan.
+- **Sapaan halaman awal** — ngikutin waktu, bahasa santai: "pagi, mau
+  ke mana?", "malam, masih melek?", dan sejenisnya.
+- **Indikator tab khas** — tab tidur ditandai ikon ombak kecil, tab
+  privat/ember ditandai ikon api warna ember plus hitung mundur.
+- **Bahasa UI Indonesia santai** — bukan terjemahan kaku menu browser
+  lain.
+
 ## Fitur
 
 - **Multi-tab** — tab bar di atas, tombol `+` / `Ctrl+T` buat tab baru, `×` buat nutup.
@@ -32,7 +53,7 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
 - **Tema dark/light** — tombol matahari/bulan di toolbar, pilihan tersimpan permanen.
 - **Custom warna & latar** — tombol palet di toolbar (atau "sesuaikan arus"
   di pojok kanan bawah halaman awal) membuka panel kustomisasi: 12 preset
-  tema (arus biru, tengah malam, hutan, senja, mawar, anggur, samudra,
+  tema (arus teal, tengah malam, hutan, senja, mawar, anggur, samudra,
   pasir, mint, bara, grafit, salju) yang mengatur tema + aksen + latar
   sekaligus, warna aksen dari swatch atau color picker bebas, latar
   halaman awal dari warna preset, warna bebas, atau gambar dari URL.

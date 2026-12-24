@@ -3,18 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Arus</title>
+<title>Arus.</title>
 <style>
   :root, [data-theme="dark"] {
     --bg:#202124; --text:#e8eaed; --muted:#9aa0a6; --surface:#303134;
     --toolbar:#35363a; --tabbar:#202124; --hover:rgba(232,234,237,.10);
-    --border:#4a4c4f; --accent:#8ab4f8; --tile:#303134; --panel:#292a2d;
+    --border:#4a4c4f; --accent:#4cc3cf; --on-accent:#062a2e;
+    --ember:#f5a65b; --ember-border:#8a4b12; --ember-bg:#9a4a08;
+    --tile:#303134; --panel:#292a2d;
     --omnibox:#202124; --shadow:0 1px 6px rgba(0,0,0,.45);
   }
   [data-theme="light"] {
     --bg:#ffffff; --text:#1f1f1f; --muted:#5f6368; --surface:#ffffff;
     --toolbar:#ffffff; --tabbar:#dee1e6; --hover:rgba(60,64,67,.08);
-    --border:#dadce0; --accent:#1a73e8; --tile:#f0f4f9; --panel:#ffffff;
+    --border:#dadce0; --accent:#0e7c86; --on-accent:#ffffff;
+    --ember:#9a4a08; --ember-border:#d98a3d; --ember-bg:#b45f06;
+    --tile:#f0f4f9; --panel:#ffffff;
     --omnibox:#f0f4f9; --shadow:0 1px 6px rgba(32,33,36,.28);
   }
   * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -163,12 +167,12 @@
   .seg { display:flex; border:1px solid var(--border); border-radius:999px; overflow:hidden; }
   .seg button { flex:1; padding:8px 0; border:none; background:none; color:var(--muted);
     font-size:13px; cursor:pointer; font-family:inherit; }
-  .seg button.selected { background:var(--accent); color:#fff; font-weight:600; }
+  .seg button.selected { background:var(--accent); color:var(--on-accent); font-weight:600; }
   #backdrop-url { width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
     outline:none; font-family:inherit; }
   .btn-primary { padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
-    background:var(--accent); color:#fff; font-size:13px; font-weight:600; font-family:inherit; }
+    background:var(--accent); color:var(--on-accent); font-size:13px; font-weight:600; font-family:inherit; }
   .btn-ghost { padding:9px 16px; border:1px solid var(--border); border-radius:999px;
     cursor:pointer; background:none; color:var(--text); font-size:13px; font-family:inherit; }
   /* ---------- setup pertama kali ---------- */
@@ -208,10 +212,10 @@
   }
   #toast.show { transform:translateX(-50%); }
   /* ---------- tab privat ---------- */
-  .tab.private .fav { background:#7b1fa2; color:#fff; }
+  .tab.private .fav { background:var(--ember-bg); color:#fff; }
   .tab .priv-badge {
-    flex:none; font-size:10.5px; font-weight:600; color:#ce93d8;
-    border:1px solid #7b1fa2; border-radius:999px; padding:1px 6px;
+    flex:none; font-size:10.5px; font-weight:600; color:var(--ember);
+    border:1px solid var(--ember-border); border-radius:999px; padding:1px 6px;
   }
   /* ---------- menu lainnya (titik tiga) ---------- */
   #menu {
@@ -251,7 +255,7 @@
     background:none; color:var(--text); font-size:15px; font-weight:600;
     font-family:inherit; cursor:pointer;
   }
-  .durations button:active { background:var(--accent); color:#fff; }
+  .durations button:active { background:var(--accent); color:var(--on-accent); }
   .sheet .row { justify-content:flex-end; }
   #history-overlay { align-items:stretch; justify-content:center; padding:0; }
   #history-overlay .sheet {
@@ -293,7 +297,7 @@
   }
   .preset.selected { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
   .preset .dot { flex:none; width:22px; height:22px; border-radius:50%;
-    border:1px solid var(--border); }
+    border:3px solid var(--border); }
   .toggle-row {
     display:flex; align-items:center; gap:12px; margin-top:14px;
     font-size:13.5px; cursor:pointer;
@@ -320,6 +324,133 @@
   .note b { color:var(--text); }
   .note code { font-size:12px; color:var(--text); }
   #import-file { display:none; }
+  /* ---------- drawer tab (sidebar arc versi hp) ---------- */
+  #tabbtn {
+    flex:none; border:1.5px solid var(--muted); background:none; color:var(--text);
+    width:30px; height:30px; border-radius:8px; cursor:pointer; margin:0 3px;
+    font-size:13px; font-weight:600; font-family:inherit;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #tabbtn:active { background:var(--hover); }
+  #drawer-scrim {
+    position:fixed; inset:0; z-index:37; background:rgba(0,0,0,.45);
+    opacity:0; pointer-events:none; transition:opacity .22s;
+  }
+  #drawer-scrim.open { opacity:1; pointer-events:auto; }
+  #drawer {
+    position:fixed; top:0; left:0; height:100vh; width:min(322px,87vw); z-index:38;
+    background:var(--panel); color:var(--text); text-align:left;
+    border-right:1px solid var(--border); box-shadow:4px 0 18px rgba(0,0,0,.3);
+    padding:18px 14px 24px; overflow-y:auto; transform:translateX(-105%);
+    transition:transform .22s ease;
+  }
+  #drawer.open { transform:none; }
+  .drawer-head { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+  .drawer-head h2 { flex:1; font-size:17px; font-weight:600; }
+  .drawer-head .count { color:var(--muted); font-size:13px; font-weight:400; }
+  .drawer-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:18px; }
+  .drawer-actions button {
+    padding:11px 6px; border-radius:11px; cursor:pointer; font-family:inherit;
+    font-size:13px; font-weight:600; border:1px solid var(--border);
+    background:none; color:var(--text);
+  }
+  .drawer-actions button:active { background:var(--hover); }
+  .drawer-actions #drawer-private { border-color:var(--ember-border); color:var(--ember); }
+  #drawer h3 {
+    font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); margin:16px 4px 8px;
+  }
+  .drawer-hint { font-size:12px; color:var(--muted); line-height:1.5; margin:0 4px 6px; }
+  .dtab {
+    display:flex; align-items:center; gap:10px; width:100%;
+    padding:9px 8px; border:none; background:none; color:var(--text);
+    font-family:inherit; text-align:left; cursor:pointer; border-radius:11px;
+  }
+  .dtab:active { background:var(--hover); }
+  .dtab.active { background:var(--hover); box-shadow:inset 3px 0 0 var(--accent); }
+  .dtab .fav {
+    flex:none; width:34px; height:34px; border-radius:50%;
+    background:var(--tile); color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; font-weight:600;
+  }
+  .dtab.private .fav { background:var(--ember-bg); color:#fff; }
+  .dtab .meta { flex:1; min-width:0; }
+  .dtab .t { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dtab.sleeping .t { opacity:.55; font-style:italic; }
+  .dtab .u { font-size:11.5px; color:var(--muted); overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; margin-top:1px; }
+  .dtab .priv-badge { margin-top:2px; font-size:10.5px; font-weight:600;
+    color:var(--ember); border:1px solid var(--ember-border);
+    border-radius:999px; padding:1px 6px; }
+  .dbtn {
+    flex:none; border:none; background:none; color:var(--muted); cursor:pointer;
+    width:32px; height:32px; border-radius:50%; font-size:15px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .dbtn:active { background:var(--hover); }
+  .dbtn.pinned { color:var(--accent); }
+  .dbtn svg { width:17px; height:17px; }
+  /* ---------- shortcut tiles editable ---------- */
+  .tile { position:relative; }
+  .tile-main {
+    border:none; background:none; color:inherit; cursor:pointer; font-family:inherit;
+    display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;
+    padding:0;
+  }
+  .tile-label { max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile-edit {
+    position:absolute; top:2px; right:8px; width:24px; height:24px;
+    border:1px solid var(--border); border-radius:50%; cursor:pointer;
+    background:var(--surface); color:var(--muted); font-size:11px; line-height:1;
+    display:flex; align-items:center; justify-content:center; padding:0;
+  }
+  .tile.add .circle { background:none; border:1.5px dashed var(--border); color:var(--muted); }
+  .field { display:block; text-align:left; font-size:12.5px; color:var(--muted); margin-bottom:12px; }
+  .field input {
+    display:block; width:100%; margin-top:6px; padding:11px 14px; border-radius:10px;
+    font-size:14px; border:1px solid var(--border); background:var(--surface);
+    color:var(--text); outline:none; font-family:inherit;
+  }
+  /* ---------- pengaturan berkategori (ala edge versi hp) ---------- */
+  #panel { width:min(430px,100vw); }
+  .set-nav { display:flex; gap:6px; flex-wrap:wrap; margin:14px 0 4px; }
+  .set-nav button {
+    padding:8px 14px; border-radius:999px; cursor:pointer; font-family:inherit;
+    font-size:13px; border:1px solid var(--border); background:none; color:var(--muted);
+  }
+  .set-nav button.selected {
+    background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600;
+  }
+  .set-cat { display:none; }
+  .set-cat.active { display:block; }
+  .about-logo { font-size:40px; font-weight:500; margin:10px 0 2px; }
+  .about-logo .dot { color:var(--accent); }
+  /* ---------- identitas arus: logo, garis aliran, indikator khas ---------- */
+  .dot { color:var(--accent); }
+  .arus-flow { display:block; width:100%; height:14px; fill:none;
+    stroke:var(--accent); stroke-width:1.6; stroke-linecap:round; }
+  .arus-flow .flow-soft { opacity:.4; stroke-width:1.2; }
+  #home .arus-flow { width:min(220px,60vw); margin:10px auto 2px; }
+  #home.has-image .arus-flow { stroke:#ffffff; }
+  #drawer .arus-flow { margin:-6px 2px 14px; }
+  #panel .arus-flow { margin:10px 0 2px; }
+  .drawer-logo { font-size:19px; font-weight:600; }
+  .state-ic { flex:none; display:inline-flex; align-items:center; color:var(--accent); }
+  .state-ic svg { width:15px; height:15px; }
+  .tab .fav svg { width:12px; height:12px; }
+  .dtab .fav svg { width:17px; height:17px; }
+  .dtab .u .state-ic { vertical-align:-2px; margin-right:4px; }
+  .dtab .u .state-ic svg { width:13px; height:13px; }
+  .priv-badge { display:inline-flex; align-items:center; gap:4px; }
+  .priv-badge svg { width:11px; height:11px; }
+  .drawer-actions button { display:flex; align-items:center; justify-content:center; gap:7px; }
+  .drawer-actions button svg { width:16px; height:16px; }
+  @media (max-width:480px) {
+    .tbtn { width:34px; height:34px; }
+    #toolbar { padding:6px 4px; }
+    #omnibox { padding:0 10px; }
+  }
 </style>
 </head>
 <body>
@@ -335,6 +466,7 @@
         <input id="addr" type="text" placeholder="telusuri atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
       </div>
       <button class="tbtn" id="star" title="bookmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+      <button id="tabbtn" title="daftar tab"><span id="tabcount">1</span></button>
       <button class="tbtn" id="more" title="lainnya"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
     </div>
     <div id="progress"><div class="bar" id="progressbar"></div></div>
@@ -354,14 +486,15 @@
       </button>
       <button class="menu-item" id="menu-customize">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg>
-        <span>sesuaikan arus</span>
+        <span>pengaturan<span class="hint">umum, tampilan, privasi, tentang</span></span>
       </button>
     </div>
   </div>
 
   <main id="home">
     <h1>Arus<span class="dot">.</span></h1>
-    <p class="tag">browser ringan, engine chromium</p>
+    <svg class="arus-flow" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9C42 2 72 14 112 7S182 2 218 8"/><path class="flow-soft" d="M2 12.5C52 6.5 92 13.5 132 10S192 6 218 11"/></svg>
+    <p class="tag" id="greeting">mau ke mana?</p>
     <form id="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
       <input id="q" type="text" placeholder="telusuri google atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
@@ -372,73 +505,168 @@
 
   <aside id="panel">
     <button id="panel-close" title="tutup">×</button>
-    <h2>sesuaikan arus</h2>
-    <p class="sub">tema, warna aksen, dan latar halaman awal. tersimpan di hp ini.</p>
-    <h3>tema</h3>
-    <div class="seg" id="theme-seg">
-      <button data-theme="light">terang</button>
-      <button data-theme="dark">gelap</button>
-    </div>
-    <h3>preset tema</h3>
-    <div class="presets" id="presets"></div>
-    <h3>warna aksen</h3>
-    <div class="swatches" id="accent-swatches"></div>
-    <div class="row">
-      <input type="color" id="accent-custom" value="#1a73e8">
-      <span>warna bebas</span>
-      <button class="btn-ghost" id="accent-default">bawaan tema</button>
-    </div>
-    <h3>latar halaman awal</h3>
-    <div class="swatches" id="backdrop-swatches"></div>
-    <div class="row">
-      <input type="color" id="backdrop-custom" value="#202124">
-      <span>warna bebas</span>
-      <button class="btn-ghost" id="backdrop-theme">ikut tema</button>
-    </div>
-    <div class="row">
-      <input id="backdrop-url" type="url" placeholder="url gambar latar (https://…)">
-    </div>
-    <div class="row">
-      <button class="btn-primary" id="backdrop-apply">pakai gambar</button>
-      <button class="btn-ghost" id="backdrop-remove">hapus gambar</button>
-    </div>
-    <h3>privasi &amp; data</h3>
-    <label class="toggle-row">
-      <span class="lbl">blokir iklan &amp; tracker
-        <span class="hint">request ke domain iklan/tracker dikenal diblokir di jaringan. iklan yang nempel di domain situsnya sendiri (mis. youtube) tidak ikut terblokir.</span></span>
-      <input type="checkbox" id="toggle-adblock"><span class="switch"></span>
-    </label>
-    <label class="toggle-row">
-      <span class="lbl">catat riwayat
-        <span class="hint">kunjungan tab biasa disimpan lokal di hp ini. tab privat tidak pernah dicatat.</span></span>
-      <input type="checkbox" id="toggle-history"><span class="switch"></span>
-    </label>
-    <label class="toggle-row">
-      <span class="lbl">pulihkan sesi terakhir
-        <span class="hint">tab biasa dibuka lagi saat arus dimulai. tab privat tidak ikut.</span></span>
-      <input type="checkbox" id="toggle-restore"><span class="switch"></span>
-    </label>
-    <div class="row">
-      <button class="btn-ghost" id="open-history">buka riwayat</button>
-    </div>
-    <h3>bookmark</h3>
-    <div class="row">
-      <button class="btn-ghost" id="import-btn">impor dari file .html chrome</button>
-      <input type="file" id="import-file" accept=".html,.htm,text/html">
-    </div>
-    <div class="note">
-      <b>dns terenkripsi:</b> arus jalan di webview android, jadi dns-nya
-      ikut sistem dan tidak bisa diatur dari dalam aplikasi — tidak ada
-      toggle jujur buat itu di sini. yang bisa: aktifkan <b>dns pribadi</b>
-      di pengaturan hp (pengaturan → jaringan &amp; internet → dns pribadi),
-      lalu isi hostname penyedianya, mis. <code>one.one.one.one</code> atau
-      <code>dns.google</code>. itu berlaku buat semua aplikasi, termasuk arus.
-    </div>
-    <h3>perkenalan</h3>
-    <div class="row">
-      <button class="btn-ghost" id="setup-again">jalankan setup lagi</button>
-    </div>
+    <h2>pengaturan<span class="dot">.</span></h2>
+    <p class="sub">tersimpan di hp ini.</p>
+    <svg class="arus-flow" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9C42 2 72 14 112 7S182 2 218 8"/><path class="flow-soft" d="M2 12.5C52 6.5 92 13.5 132 10S192 6 218 11"/></svg>
+    <nav class="set-nav" id="set-nav">
+      <button data-cat="umum" class="selected">umum</button>
+      <button data-cat="tampilan">tampilan</button>
+      <button data-cat="privasi">privasi</button>
+      <button data-cat="tentang">tentang</button>
+    </nav>
+
+    <section class="set-cat active" data-cat="umum">
+      <h3>toolbar</h3>
+      <label class="toggle-row"><span class="lbl">strip tab di atas
+        <span class="hint">dimatikan pun tab tetap bisa dibuka dari tombol angka tab / geser tepi kiri.</span></span>
+        <input type="checkbox" id="tb-tabstrip"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">tombol kembali</span>
+        <input type="checkbox" id="tb-back"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">tombol maju</span>
+        <input type="checkbox" id="tb-forward"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">tombol muat ulang</span>
+        <input type="checkbox" id="tb-reload"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">tombol halaman awal</span>
+        <input type="checkbox" id="tb-home"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">tombol bookmark (bintang)</span>
+        <input type="checkbox" id="tb-star"><span class="switch"></span></label>
+      <label class="toggle-row"><span class="lbl">bilah bookmark</span>
+        <input type="checkbox" id="tb-bookmarks"><span class="switch"></span></label>
+      <h3>bookmark</h3>
+      <div class="row">
+        <button class="btn-ghost" id="import-btn">impor dari file .html chrome</button>
+        <input type="file" id="import-file" accept=".html,.htm,text/html">
+      </div>
+      <h3>shortcut halaman awal</h3>
+      <div class="row">
+        <button class="btn-ghost" id="shortcuts-reset">kembalikan shortcut bawaan</button>
+      </div>
+      <div class="note">
+        <b>tab ala arc:</b> tombol angka di toolbar (atau geser dari tepi
+        kiri layar) membuka drawer daftar tab vertikal. ikon pin di baris
+        tab menyimpannya jadi <b>favorit</b> di bagian atas drawer.
+        shortcut di halaman awal bisa ditambah lewat tile <b>+ tambah</b>
+        dan diedit lewat ikon pensil di pojok tile.
+      </div>
+      <h3>perkenalan</h3>
+      <div class="row">
+        <button class="btn-ghost" id="setup-again">jalankan setup lagi</button>
+      </div>
+    </section>
+
+    <section class="set-cat" data-cat="tampilan">
+      <h3>tema</h3>
+      <div class="seg" id="theme-seg">
+        <button data-theme="light">terang</button>
+        <button data-theme="dark">gelap</button>
+      </div>
+      <h3>preset tema</h3>
+      <div class="presets" id="presets"></div>
+      <h3>warna aksen</h3>
+      <div class="swatches" id="accent-swatches"></div>
+      <div class="row">
+        <input type="color" id="accent-custom" value="#0e7c86">
+        <span>warna bebas</span>
+        <button class="btn-ghost" id="accent-default">teal arus</button>
+      </div>
+      <h3>latar halaman awal</h3>
+      <div class="swatches" id="backdrop-swatches"></div>
+      <div class="row">
+        <input type="color" id="backdrop-custom" value="#202124">
+        <span>warna bebas</span>
+        <button class="btn-ghost" id="backdrop-theme">ikut tema</button>
+      </div>
+      <div class="row">
+        <input id="backdrop-url" type="url" placeholder="url gambar latar (https://…)">
+      </div>
+      <div class="row">
+        <button class="btn-primary" id="backdrop-apply">pakai gambar</button>
+        <button class="btn-ghost" id="backdrop-remove">hapus gambar</button>
+      </div>
+    </section>
+
+    <section class="set-cat" data-cat="privasi">
+      <h3>privasi &amp; data</h3>
+      <label class="toggle-row">
+        <span class="lbl">blokir iklan &amp; tracker
+          <span class="hint">request ke domain iklan/tracker dikenal diblokir di jaringan. iklan yang nempel di domain situsnya sendiri (mis. youtube) tidak ikut terblokir.</span></span>
+        <input type="checkbox" id="toggle-adblock"><span class="switch"></span>
+      </label>
+      <label class="toggle-row">
+        <span class="lbl">catat riwayat
+          <span class="hint">kunjungan tab biasa disimpan lokal di hp ini. tab privat tidak pernah dicatat.</span></span>
+        <input type="checkbox" id="toggle-history"><span class="switch"></span>
+      </label>
+      <label class="toggle-row">
+        <span class="lbl">pulihkan sesi terakhir
+          <span class="hint">tab biasa dibuka lagi saat arus dimulai. tab privat tidak ikut.</span></span>
+        <input type="checkbox" id="toggle-restore"><span class="switch"></span>
+      </label>
+      <div class="row">
+        <button class="btn-ghost" id="open-history">buka riwayat</button>
+      </div>
+      <div class="note">
+        <b>dns terenkripsi:</b> arus jalan di webview android, jadi dns-nya
+        ikut sistem dan tidak bisa diatur dari dalam aplikasi — tidak ada
+        toggle jujur buat itu di sini. yang bisa: aktifkan <b>dns pribadi</b>
+        di pengaturan hp (pengaturan → jaringan &amp; internet → dns pribadi),
+        lalu isi hostname penyedianya, mis. <code>one.one.one.one</code> atau
+        <code>dns.google</code>. itu berlaku buat semua aplikasi, termasuk arus.
+      </div>
+    </section>
+
+    <section class="set-cat" data-cat="tentang">
+      <div class="about-logo">Arus<span class="dot">.</span></div>
+      <p class="sub">browser ringan, engine chromium (webview android).
+      versi shell 0.2.0.</p>
+      <div class="note">
+        <b>yang ada di versi hp ini:</b> multi-tab webview native, drawer
+        tab vertikal + favorit ter-pin, tab privat berhitung mundur,
+        blokir iklan &amp; tracker, riwayat lokal, pulihkan sesi, preset
+        tema, terjemahkan halaman, impor bookmark chrome, dan shortcut
+        halaman awal yang bisa diedit.
+      </div>
+      <div class="note">
+        sidebar permanen ala arc desktop tidak dipakai di hp: layarnya
+        sempit, jadi daftar tab vertikalnya berupa drawer yang digeser
+        masuk saat dibutuhkan, bukan kolom tetap yang makan lebar halaman.
+      </div>
+    </section>
   </aside>
+
+  <div id="drawer-scrim"></div>
+  <aside id="drawer" aria-label="daftar tab">
+    <div class="drawer-head">
+      <h2 class="drawer-logo">Arus<span class="dot">.</span> <span class="count" id="drawer-count"></span></h2>
+      <button class="dbtn" id="drawer-close" title="tutup">×</button>
+    </div>
+    <svg class="arus-flow" viewBox="0 0 220 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 9C42 2 72 14 112 7S182 2 218 8"/><path class="flow-soft" d="M2 12.5C52 6.5 92 13.5 132 10S192 6 218 11"/></svg>
+    <div class="drawer-actions">
+      <button id="drawer-new">+ tab baru</button>
+      <button id="drawer-private"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3-2 4.5-2 7a4 4 0 0 0 8 0c0-1.5-.5-2.5-1.5-4C15 7.5 13 6 12 3z"/><path d="M12 21a6 6 0 0 1-6-6c0-2 1-3.5 2-5"/></svg>tab privat</button>
+    </div>
+    <h3>favorit</h3>
+    <div id="drawer-favorites"></div>
+    <h3>tab terbuka</h3>
+    <div id="drawer-tabs"></div>
+  </aside>
+
+  <div class="overlay" id="shortcut-overlay">
+    <div class="sheet">
+      <h2 id="sc-title">tambah shortcut</h2>
+      <label class="field">nama
+        <input id="sc-name" type="text" placeholder="mis. wikipedia" autocomplete="off" maxlength="24">
+      </label>
+      <label class="field">alamat
+        <input id="sc-url" type="text" placeholder="mis. id.wikipedia.org" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      </label>
+      <div class="row">
+        <button class="btn-ghost" id="sc-delete" style="margin-right:auto">hapus</button>
+        <button class="btn-ghost" id="sc-cancel">batal</button>
+        <button class="btn-primary" id="sc-save">simpan</button>
+      </div>
+    </div>
+  </div>
 
   <div class="overlay" id="private-overlay">
     <div class="sheet">
@@ -499,9 +727,14 @@
   var BOOKMARKS_KEY = "arus-capacitor-bookmarks";
   var HISTORY_KEY = "arus-capacitor-history";
   var SESSION_KEY = "arus-capacitor-session";
+  var FAVORITES_KEY = "arus-capacitor-favorites";
+  var SHORTCUTS_KEY = "arus-capacitor-shortcuts";
   var settings = { theme: "dark", accent: "", backdropType: "theme",
                    backdropValue: "", setupDone: false,
-                   adblock: true, historyEnabled: true, restoreSession: true };
+                   adblock: true, historyEnabled: true, restoreSession: true,
+                   toolbar: { tabstrip: true, back: true, forward: true,
+                              reload: true, home: true, star: true,
+                              bookmarks: true } };
   try {
     var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
     for (var k in saved) settings[k] = saved[k];
@@ -511,19 +744,37 @@
   var historyItems = [];
   try { historyItems = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (e) {}
   if (!Array.isArray(historyItems)) historyItems = [];
+  // toolbar bisa tersimpan sebagian dari versi lama: lengkapi default-nya
+  settings.toolbar = Object.assign(
+    { tabstrip: true, back: true, forward: true, reload: true,
+      home: true, star: true, bookmarks: true },
+    (settings.toolbar && typeof settings.toolbar === "object")
+      ? settings.toolbar : {});
+  var favorites = [];
+  try { favorites = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]"); }
+  catch (e) {}
+  if (!Array.isArray(favorites)) favorites = [];
+  favorites = favorites.filter(function (f) {
+    return f && /^https?:\/\//i.test(f.url || "");
+  });
+  function saveFavorites() {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+  }
 
   function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
   function saveBookmarks() { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); }
   function saveHistory() { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems)); }
 
-  var ACCENTS = ["#1a73e8", "#8ab4f8", "#188038", "#e37400",
+  /* aksen khas arus: teal sungai (terang/gelap), sisanya pilihan bebas */
+  var ACCENT_LIGHT = "#0e7c86", ACCENT_DARK = "#4cc3cf";
+  var ACCENTS = [ACCENT_LIGHT, ACCENT_DARK, "#188038", "#e37400",
                  "#d93025", "#9334e6", "#e8710a", "#12805c"];
   var BACKDROPS = ["#202124", "#ffffff", "#f0f4f9", "#e8f0fe", "#fef7e0",
                    "#e6f4ea", "#fce8e6", "#f3e8fd", "#263238", "#3e2723"];
 
   /* 12 preset: tema + aksen + latar sekaligus; custom bebas tetap bisa */
   var PRESETS = [
-    { name: "arus biru",    theme: "dark",  accent: "#8ab4f8", backdropType: "theme", backdropValue: "" },
+    { name: "arus sungai",  theme: "dark",  accent: ACCENT_DARK, backdropType: "theme", backdropValue: "" },
     { name: "tengah malam", theme: "dark",  accent: "#ce93d8", backdropType: "color", backdropValue: "#1a1025" },
     { name: "hutan",        theme: "dark",  accent: "#81c995", backdropType: "color", backdropValue: "#0d2818" },
     { name: "senja",        theme: "dark",  accent: "#f9ab78", backdropType: "color", backdropValue: "#2b1608" },
@@ -537,12 +788,25 @@
     { name: "lavender",     theme: "light", accent: "#9334e6", backdropType: "color", backdropValue: "#f3e8fd" }
   ];
 
+  /* teks di atas aksen custom: gelap buat aksen terang, putih buat aksen gelap */
+  function onAccentFor(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "#ffffff";
+    var n = parseInt(m[1], 16);
+    var lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) +
+               0.114 * (n & 255)) / 255;
+    return lum > 0.62 ? "#062a2e" : "#ffffff";
+  }
+
   function applySettings() {
     document.documentElement.dataset.theme = settings.theme;
     if (settings.accent) {
       document.documentElement.style.setProperty("--accent", settings.accent);
+      document.documentElement.style.setProperty(
+        "--on-accent", onAccentFor(settings.accent));
     } else {
       document.documentElement.style.removeProperty("--accent");
+      document.documentElement.style.removeProperty("--on-accent");
     }
     var home = $("home");
     home.classList.remove("has-image");
@@ -558,10 +822,32 @@
     for (var i = 0; i < seg.length; i++) {
       seg[i].classList.toggle("selected", seg[i].dataset.theme === settings.theme);
     }
+    var tb = settings.toolbar;
+    $("tabstrip").style.display = tb.tabstrip ? "" : "none";
+    $("back").style.display = tb.back ? "" : "none";
+    $("forward").style.display = tb.forward ? "" : "none";
+    $("reload").style.display = tb.reload ? "" : "none";
+    $("homebtn").style.display = tb.home ? "" : "none";
+    $("star").style.display = tb.star ? "" : "none";
+    renderBookmarks();
     markSwatches();
     markPresets();
     syncToggles();
   }
+
+  /* ---------- sapaan halaman awal khas arus ---------- */
+  function updateGreeting() {
+    var h = new Date().getHours();
+    var text = h >= 4 && h < 10 ? "pagi, mau ke mana?"
+      : h >= 10 && h < 15 ? "siang, lagi cari apa?"
+      : h >= 15 && h < 18 ? "sore, mau ke mana?"
+      : h >= 18 && h < 23 ? "malam, mau ke mana?"
+      : "malam, masih melek?";
+    var el = $("greeting");
+    if (el) el.textContent = text;
+  }
+  updateGreeting();
+  setInterval(updateGreeting, 60000);
 
   /* ---------- toast ---------- */
   var toastTimer = null;
@@ -776,13 +1062,30 @@
         toast("tab privat ditutup, waktunya habis");
       }
     });
-    document.querySelectorAll(".priv-badge").forEach(function (el) {
+    document.querySelectorAll(".priv-time").forEach(function (el) {
       var tab = tabById(el.dataset.id);
       if (tab && tab.expiresAt) {
         el.textContent = "privat · " + formatRemaining(tab.expiresAt - now);
       }
     });
   }, 1000);
+
+  /* indikator khas arus: ombak kecil = tab tidur, api = tab privat/ember */
+  var WAVE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-2 5-1"/><path d="M2 15c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 3.5-2 5-1"/></svg>';
+  var FLAME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3-2 4.5-2 7a4 4 0 0 0 8 0c0-1.5-.5-2.5-1.5-4C15 7.5 13 6 12 3z"/><path d="M12 21a6 6 0 0 1-6-6c0-2 1-3.5 2-5"/></svg>';
+  function privBadge(tab) {
+    var badge = document.createElement("span");
+    badge.className = "priv-badge";
+    badge.title = "tab privat (ember)";
+    badge.innerHTML = FLAME_ICON;
+    var time = document.createElement("span");
+    time.className = "priv-time";
+    time.dataset.id = tab.id;
+    time.textContent = "privat · " +
+      formatRemaining(tab.expiresAt - Date.now());
+    badge.appendChild(time);
+    return badge;
+  }
 
   /* ---------- render tab strip ---------- */
   function renderTabs() {
@@ -795,7 +1098,8 @@
                      (tab.priv ? " private" : "");
       var fav = document.createElement("span");
       fav.className = "fav";
-      fav.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
+      if (tab.priv) fav.innerHTML = FLAME_ICON;
+      else fav.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
       var title = document.createElement("span");
       title.className = "title";
       title.textContent = tab.title || hostOf(tab.url) || "tab baru";
@@ -805,14 +1109,14 @@
       close.onclick = function (e) { e.stopPropagation(); closeTab(tab.id); };
       el.appendChild(fav);
       el.appendChild(title);
-      if (tab.priv) {
-        var badge = document.createElement("span");
-        badge.className = "priv-badge";
-        badge.dataset.id = tab.id;
-        badge.textContent = "privat · " +
-          formatRemaining(tab.expiresAt - Date.now());
-        el.appendChild(badge);
+      if (tab.sleeping) {
+        var wave = document.createElement("span");
+        wave.className = "state-ic";
+        wave.title = "tab tidur, ketuk buat bangunkan";
+        wave.innerHTML = WAVE_ICON;
+        el.appendChild(wave);
       }
+      if (tab.priv) el.appendChild(privBadge(tab));
       el.appendChild(close);
       el.onclick = function () { if (tab.id !== activeId) activateTab(tab.id); };
       box.appendChild(el);
@@ -823,6 +1127,8 @@
     plus.title = "tab baru";
     plus.onclick = function () { createTab(""); };
     box.appendChild(plus);
+    $("tabcount").textContent = tabs.length;
+    renderDrawer();
     saveSession();
     updateInset();
   }
@@ -888,7 +1194,7 @@
     renderBookmarks();
     syncToolbar();
   };
-  $("customize-btn").onclick = function () { openPanel(true); };
+  $("customize-btn").onclick = function () { openPanel(true, "tampilan"); };
 
   /* ---------- menu lainnya & overlay (webview native disembunyikan) ---------- */
   function anyOverlayOpen() {
@@ -896,6 +1202,8 @@
            $("menu").classList.contains("open") ||
            $("private-overlay").classList.contains("open") ||
            $("history-overlay").classList.contains("open") ||
+           $("drawer").classList.contains("open") ||
+           $("shortcut-overlay").classList.contains("open") ||
            $("setup").classList.contains("open");
   }
   function showNativeIfClear() {
@@ -913,7 +1221,7 @@
   $("more").onclick = function () {
     openMenu(!$("menu").classList.contains("open"));
   };
-  $("menu-customize").onclick = function () { openMenu(false); openPanel(true); };
+  $("menu-customize").onclick = function () { openMenu(false); openPanel(true, "umum"); };
   $("menu-private").onclick = function () { openMenu(false); openPrivate(true); };
   $("menu-history").onclick = function () { openMenu(false); openHistory(true); };
   $("menu-translate").onclick = function () { openMenu(false); translateActive(); };
@@ -1025,7 +1333,7 @@
   function renderBookmarks() {
     var box = $("bookmarks");
     box.innerHTML = "";
-    box.style.display = bookmarks.length ? "" : "none";
+    box.style.display = bookmarks.length && settings.toolbar.bookmarks ? "" : "none";
     bookmarks.forEach(function (b) {
       var el = document.createElement("button");
       el.className = "bm";
@@ -1050,30 +1358,307 @@
     updateInset();
   }
 
-  /* ---------- shortcut tiles ---------- */
-  var TILES = [
-    ["wikipedia", "https://id.wikipedia.org"],
-    ["youtube", "https://www.youtube.com"],
-    ["github", "https://github.com"],
-    ["spotify", "https://open.spotify.com"]
+  /* ---------- shortcut halaman awal (tambah/edit/hapus) ---------- */
+  var DEFAULT_SHORTCUTS = [
+    { name: "wikipedia", url: "https://id.wikipedia.org" },
+    { name: "youtube", url: "https://www.youtube.com" },
+    { name: "github", url: "https://github.com" },
+    { name: "spotify", url: "https://open.spotify.com" }
   ];
-  TILES.forEach(function (t) {
-    var el = document.createElement("button");
-    el.className = "tile";
-    var circle = document.createElement("span");
-    circle.className = "circle";
-    circle.textContent = t[0].charAt(0).toUpperCase();
-    var label = document.createElement("span");
-    label.className = "tile-label";
-    label.textContent = t[0];
-    el.appendChild(circle);
-    el.appendChild(label);
-    el.onclick = function () { navigateActive(t[1]); };
-    $("tiles").appendChild(el);
+  var shortcuts = null;
+  try {
+    var rawShortcuts = localStorage.getItem(SHORTCUTS_KEY);
+    if (rawShortcuts !== null) shortcuts = JSON.parse(rawShortcuts);
+  } catch (e) {}
+  if (!Array.isArray(shortcuts)) {
+    shortcuts = DEFAULT_SHORTCUTS.slice();
+  } else {
+    shortcuts = shortcuts.filter(function (sc) {
+      return sc && /^https?:\/\//i.test(sc.url || "");
+    });
+  }
+  function saveShortcuts() {
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(shortcuts));
+  }
+  function renderShortcuts() {
+    var box = $("tiles");
+    box.innerHTML = "";
+    shortcuts.forEach(function (sc, i) {
+      var el = document.createElement("div");
+      el.className = "tile";
+      var main = document.createElement("button");
+      main.className = "tile-main";
+      main.title = sc.url;
+      var circle = document.createElement("span");
+      circle.className = "circle";
+      circle.textContent = (sc.name || hostOf(sc.url) || "A")
+        .charAt(0).toUpperCase();
+      var label = document.createElement("span");
+      label.className = "tile-label";
+      label.textContent = sc.name || hostOf(sc.url);
+      main.appendChild(circle);
+      main.appendChild(label);
+      main.onclick = function () { navigateActive(sc.url); };
+      var edit = document.createElement("button");
+      edit.className = "tile-edit";
+      edit.textContent = "✎";
+      edit.title = "edit shortcut";
+      edit.onclick = function () { openShortcutEditor(i); };
+      el.appendChild(main);
+      el.appendChild(edit);
+      box.appendChild(el);
+    });
+    var add = document.createElement("button");
+    add.className = "tile add";
+    var addCircle = document.createElement("span");
+    addCircle.className = "circle";
+    addCircle.textContent = "+";
+    var addLabel = document.createElement("span");
+    addLabel.className = "tile-label";
+    addLabel.textContent = "tambah";
+    add.appendChild(addCircle);
+    add.appendChild(addLabel);
+    add.onclick = function () { openShortcutEditor(-1); };
+    box.appendChild(add);
+  }
+  var editingShortcut = -1;
+  function openShortcutEditor(index) {
+    editingShortcut = index;
+    var sc = index >= 0 ? shortcuts[index] : null;
+    $("sc-title").textContent = sc ? "edit shortcut" : "tambah shortcut";
+    $("sc-name").value = sc ? sc.name : "";
+    $("sc-url").value = sc ? sc.url : "";
+    $("sc-delete").style.display = sc ? "" : "none";
+    $("shortcut-overlay").classList.add("open");
+    nativeCall("hideAll");
+  }
+  function closeShortcutEditor() {
+    $("shortcut-overlay").classList.remove("open");
+    showNativeIfClear();
+  }
+  $("sc-cancel").onclick = closeShortcutEditor;
+  $("shortcut-overlay").addEventListener("click", function (e) {
+    if (e.target === $("shortcut-overlay")) closeShortcutEditor();
   });
+  $("sc-delete").onclick = function () {
+    if (editingShortcut >= 0) {
+      shortcuts.splice(editingShortcut, 1);
+      saveShortcuts();
+      renderShortcuts();
+      toast("shortcut dihapus");
+    }
+    closeShortcutEditor();
+  };
+  $("sc-save").onclick = function () {
+    var rawUrl = $("sc-url").value.trim();
+    var url = "";
+    if (/^https?:\/\//i.test(rawUrl)) url = rawUrl;
+    else if (/^[^\s]+\.[^\s]{2,}(\/\S*)?$/.test(rawUrl)) url = "https://" + rawUrl;
+    if (!url) { toast("alamatnya belum valid, mis. id.wikipedia.org"); return; }
+    var name = $("sc-name").value.trim().slice(0, 24) || hostOf(url);
+    if (editingShortcut >= 0) {
+      shortcuts[editingShortcut] = { name: name, url: url };
+      toast("shortcut disimpan");
+    } else {
+      if (shortcuts.length >= 24) { toast("shortcut penuh (maks 24)"); return; }
+      shortcuts.push({ name: name, url: url });
+      toast("shortcut ditambah");
+    }
+    saveShortcuts();
+    renderShortcuts();
+    closeShortcutEditor();
+  };
+  $("shortcuts-reset").onclick = function () {
+    shortcuts = DEFAULT_SHORTCUTS.slice();
+    saveShortcuts();
+    renderShortcuts();
+    toast("shortcut bawaan dikembalikan");
+  };
+  renderShortcuts();
 
-  /* ---------- panel kustomisasi ---------- */
-  function openPanel(open) {
+  /* ---------- drawer tab vertikal + favorit ter-pin (arc versi hp) ---------- */
+  var PIN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/></svg>';
+  function isFavorite(url) {
+    return favorites.some(function (f) { return f.url === url; });
+  }
+  function toggleFavorite(tab) {
+    if (!tab || tab.priv || !/^https?:\/\//i.test(tab.url || "")) {
+      toast("tab ini tidak bisa di-pin");
+      return;
+    }
+    if (isFavorite(tab.url)) {
+      favorites = favorites.filter(function (f) { return f.url !== tab.url; });
+      toast("dihapus dari favorit");
+    } else {
+      if (favorites.length >= 24) { toast("favorit penuh (maks 24)"); return; }
+      favorites.unshift({ title: tab.title || hostOf(tab.url), url: tab.url });
+      toast("di-pin ke favorit");
+    }
+    saveFavorites();
+    renderDrawer();
+  }
+  function openFavorite(fav) {
+    openDrawer(false, true);
+    var existing = null;
+    tabs.forEach(function (t) {
+      if (!existing && !t.priv && !t.home && t.url === fav.url) existing = t;
+    });
+    if (existing) activateTab(existing.id);
+    else createTab(fav.url);
+  }
+  function drawerRow(opts) {
+    var el = document.createElement("div");
+    el.className = "dtab" + (opts.active ? " active" : "") +
+                   (opts.sleeping ? " sleeping" : "") +
+                   (opts.priv ? " private" : "");
+    el.setAttribute("role", "button");
+    var fav = document.createElement("span");
+    fav.className = "fav";
+    if (opts.priv) fav.innerHTML = FLAME_ICON;
+    else fav.textContent = opts.letter;
+    var meta = document.createElement("span");
+    meta.className = "meta";
+    var t = document.createElement("div");
+    t.className = "t";
+    t.textContent = opts.title;
+    meta.appendChild(t);
+    if (opts.sub) {
+      var u = document.createElement("div");
+      u.className = "u";
+      if (opts.sleeping) {
+        var wave = document.createElement("span");
+        wave.className = "state-ic";
+        wave.title = "tab tidur";
+        wave.innerHTML = WAVE_ICON;
+        u.appendChild(wave);
+      }
+      u.appendChild(document.createTextNode(opts.sub));
+      meta.appendChild(u);
+    }
+    if (opts.privTab) meta.appendChild(privBadge(opts.privTab));
+    el.appendChild(fav);
+    el.appendChild(meta);
+    (opts.buttons || []).forEach(function (b) { el.appendChild(b); });
+    el.onclick = opts.onclick;
+    return el;
+  }
+  function iconBtn(html, title, onclick, cls) {
+    var b = document.createElement("button");
+    b.className = "dbtn" + (cls ? " " + cls : "");
+    b.innerHTML = html;
+    b.title = title;
+    b.onclick = function (e) { e.stopPropagation(); onclick(); };
+    return b;
+  }
+  function renderDrawer() {
+    var favBox = $("drawer-favorites");
+    var tabBox = $("drawer-tabs");
+    if (!favBox || !tabBox) return;
+    $("drawer-count").textContent = "· " + tabs.length + " terbuka";
+    favBox.innerHTML = "";
+    if (!favorites.length) {
+      var hint = document.createElement("p");
+      hint.className = "drawer-hint";
+      hint.textContent = "belum ada. ketuk ikon pin di baris tab buat " +
+        "menyimpannya di sini, tetap ada walau tabnya ditutup.";
+      favBox.appendChild(hint);
+    }
+    favorites.forEach(function (fav) {
+      favBox.appendChild(drawerRow({
+        letter: (fav.title || hostOf(fav.url) || "A").charAt(0).toUpperCase(),
+        title: fav.title || hostOf(fav.url),
+        sub: hostOf(fav.url),
+        onclick: function () { openFavorite(fav); },
+        buttons: [iconBtn("×", "hapus dari favorit", function () {
+          favorites = favorites.filter(function (f) { return f.url !== fav.url; });
+          saveFavorites();
+          renderDrawer();
+          toast("dihapus dari favorit");
+        })]
+      }));
+    });
+    tabBox.innerHTML = "";
+    tabs.forEach(function (tab) {
+      var buttons = [];
+      if (!tab.priv && !tab.home && tab.url) {
+        buttons.push(iconBtn(PIN_ICON,
+          isFavorite(tab.url) ? "lepas pin" : "pin ke favorit",
+          function () { toggleFavorite(tab); },
+          isFavorite(tab.url) ? "pinned" : ""));
+      }
+      buttons.push(iconBtn("×", "tutup tab", function () { closeTab(tab.id); }));
+      tabBox.appendChild(drawerRow({
+        letter: (hostOf(tab.url) || "A").charAt(0).toUpperCase(),
+        title: tab.title || hostOf(tab.url) || "tab baru",
+        sub: tab.home ? "halaman awal"
+             : (tab.sleeping ? "tidur · " : "") + hostOf(tab.url),
+        active: tab.id === activeId,
+        sleeping: tab.sleeping,
+        priv: tab.priv,
+        privTab: tab.priv ? tab : null,
+        onclick: function () {
+          openDrawer(false, true);
+          activateTab(tab.id);
+        },
+        buttons: buttons
+      }));
+    });
+  }
+  function openDrawer(open, keepHidden) {
+    $("drawer").classList.toggle("open", open);
+    $("drawer-scrim").classList.toggle("open", open);
+    if (open) {
+      renderDrawer();
+      nativeCall("hideAll");
+    } else if (!keepHidden) {
+      showNativeIfClear();
+    }
+  }
+  $("tabbtn").onclick = function () { openDrawer(true); };
+  $("drawer-close").onclick = function () { openDrawer(false); };
+  $("drawer-scrim").onclick = function () { openDrawer(false); };
+  $("drawer-new").onclick = function () {
+    openDrawer(false, true);
+    createTab("");
+  };
+  $("drawer-private").onclick = function () {
+    openDrawer(false, true);
+    openPrivate(true);
+  };
+  /* geser dari tepi kiri membuka drawer. catatan: saat halaman web tampil,
+     sentuhan di area halaman milik webview native, jadi gestur ini hanya
+     kena di shell/halaman awal; tombol angka tab selalu bisa. */
+  var swipeStart = null;
+  document.addEventListener("touchstart", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    swipeStart = (t && t.clientX <= 24 && !anyOverlayOpen())
+      ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (swipeStart && t && t.clientX - swipeStart.x > 70 &&
+        Math.abs(t.clientY - swipeStart.y) < 60) {
+      openDrawer(true);
+    }
+    swipeStart = null;
+  }, { passive: true });
+
+  /* ---------- panel pengaturan ---------- */
+  function setCategory(cat) {
+    document.querySelectorAll("#set-nav button").forEach(function (b) {
+      b.classList.toggle("selected", b.dataset.cat === cat);
+    });
+    document.querySelectorAll(".set-cat").forEach(function (sec) {
+      sec.classList.toggle("active", sec.dataset.cat === cat);
+    });
+  }
+  $("set-nav").addEventListener("click", function (e) {
+    if (e.target.dataset && e.target.dataset.cat) {
+      setCategory(e.target.dataset.cat);
+    }
+  });
+  function openPanel(open, cat) {
+    if (open && cat) setCategory(cat);
     $("panel").classList.toggle("open", open);
     // webview native ada di atas shell; sembunyikan selama panel terbuka
     if (open) nativeCall("hideAll");
@@ -1094,7 +1679,8 @@
     });
   }
   function markSwatches() {
-    [["accent-swatches", settings.accent],
+    [["accent-swatches", settings.accent ||
+        (settings.theme === "dark" ? ACCENT_DARK : ACCENT_LIGHT)],
      ["backdrop-swatches", settings.backdropType === "color" ? settings.backdropValue : ""]
     ].forEach(function (pair) {
       var box = $(pair[0]);
@@ -1157,8 +1743,8 @@
       var backdrop = preset.backdropType === "color"
         ? preset.backdropValue
         : (preset.theme === "dark" ? "#202124" : "#ffffff");
-      dot.style.background = "linear-gradient(135deg, " + preset.accent +
-                             " 50%, " + backdrop + " 50%)";
+      dot.style.background = preset.accent;
+      dot.style.borderColor = backdrop;
       var label = document.createElement("span");
       label.textContent = preset.name;
       b.appendChild(dot);
@@ -1183,7 +1769,8 @@
       box.children[i].classList.toggle("selected",
         !!preset &&
         preset.theme === settings.theme &&
-        preset.accent.toLowerCase() === (settings.accent || "").toLowerCase() &&
+        preset.accent.toLowerCase() === (settings.accent ||
+          (settings.theme === "dark" ? ACCENT_DARK : ACCENT_LIGHT)).toLowerCase() &&
         preset.backdropType === settings.backdropType &&
         preset.backdropValue.toLowerCase() ===
           (settings.backdropValue || "").toLowerCase());
@@ -1197,6 +1784,10 @@
     $("toggle-history").checked = !!settings.historyEnabled;
     $("toggle-history-2").checked = !!settings.historyEnabled;
     $("toggle-restore").checked = !!settings.restoreSession;
+    ["tabstrip", "back", "forward", "reload", "home", "star", "bookmarks"]
+      .forEach(function (key) {
+        $("tb-" + key).checked = !!settings.toolbar[key];
+      });
   }
   $("toggle-adblock").onchange = function () {
     settings.adblock = $("toggle-adblock").checked;
@@ -1229,6 +1820,16 @@
   };
 
   /* impor bookmark dari file ekspor chrome (.html) */
+  ["tabstrip", "back", "forward", "reload", "home", "star", "bookmarks"]
+    .forEach(function (key) {
+      $("tb-" + key).onchange = function () {
+        settings.toolbar[key] = $("tb-" + key).checked;
+        saveSettings();
+        applySettings();
+        updateInset();
+      };
+    });
+
   $("import-btn").onclick = function () { $("import-file").click(); };
   $("import-file").addEventListener("change", function () {
     var file = $("import-file").files && $("import-file").files[0];
@@ -1329,7 +1930,9 @@
       for (var i = 0; i < box.children.length; i++) {
         box.children[i].classList.toggle("selected",
           box.children[i].dataset.color.toLowerCase() ===
-            (settings.accent || "").toLowerCase());
+            (settings.accent ||
+              (settings.theme === "dark" ? ACCENT_DARK : ACCENT_LIGHT))
+              .toLowerCase());
       }
     } else if (setupStep === 3) {
       card.innerHTML = "<h2>latar halaman awal</h2>" +
@@ -1425,6 +2028,8 @@
       if ($("menu").classList.contains("open")) { openMenu(false); return; }
       if ($("private-overlay").classList.contains("open")) { openPrivate(false); return; }
       if ($("history-overlay").classList.contains("open")) { openHistory(false); return; }
+      if ($("shortcut-overlay").classList.contains("open")) { closeShortcutEditor(); return; }
+      if ($("drawer").classList.contains("open")) { openDrawer(false); return; }
       if ($("panel").classList.contains("open")) { openPanel(false); return; }
       if ($("setup").classList.contains("open")) { closeSetup(true); return; }
       var tab = activeTab();

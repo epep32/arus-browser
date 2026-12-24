@@ -56,6 +56,51 @@ struct Settings {
     /// "google" | "quad9" | "adguard". Berlaku setelah restart.
     #[serde(default)]
     dns_provider: String,
+    /// Mode tab: "top" (tab strip atas, bawaan) | "sidebar" (vertikal
+    /// ala Arc di kiri). Layout webview mengikuti ini (lihat geometry).
+    #[serde(default = "default_tab_mode")]
+    tab_mode: String,
+    /// Lebar sidebar tab dalam piksel logis (160..=360).
+    #[serde(default = "default_sidebar_width")]
+    sidebar_width: u32,
+    /// Sidebar disembunyikan (mode sidebar tetap aktif, lebar efektif 0;
+    /// tombol sidebar di toolbar buat menampilkannya lagi).
+    #[serde(default)]
+    sidebar_hidden: bool,
+    /// Tab yang di-pin/favorit: tampil terpisah di atas daftar tab
+    /// sidebar. Klik = aktifkan tab dengan URL itu kalau ada, kalau
+    /// tidak buka tab baru. Bukan tab hidup, jadi aman dari
+    /// sleeping/session restore.
+    #[serde(default)]
+    pinned_tabs: Vec<Bookmark>,
+    /// Tombol toolbar yang tampil: subset dari "bookmark", "history",
+    /// "downloads", "translate", "extension", "private". Default semua;
+    /// daftar kosong di file berarti semua disembunyikan (beda dari
+    /// field belum ada).
+    #[serde(default = "default_toolbar_buttons")]
+    toolbar_buttons: Vec<String>,
+}
+
+fn default_tab_mode() -> String {
+    "top".into()
+}
+
+fn default_sidebar_width() -> u32 {
+    232
+}
+
+fn default_toolbar_buttons() -> Vec<String> {
+    [
+        "bookmark",
+        "history",
+        "downloads",
+        "translate",
+        "extension",
+        "private",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
 }
 
 fn default_theme() -> String {
@@ -82,6 +127,11 @@ impl Default for Settings {
             history_enabled: true,
             restore_session: true,
             dns_provider: String::new(),
+            tab_mode: default_tab_mode(),
+            sidebar_width: default_sidebar_width(),
+            sidebar_hidden: false,
+            pinned_tabs: Vec::new(),
+            toolbar_buttons: default_toolbar_buttons(),
         }
     }
 }
@@ -113,6 +163,38 @@ fn sanitize_settings(mut s: Settings) -> Settings {
         "" | "cloudflare" | "google" | "quad9" | "adguard" => {}
         _ => s.dns_provider = String::new(),
     }
+    if s.tab_mode != "sidebar" {
+        s.tab_mode = "top".into();
+    }
+    s.sidebar_width = s.sidebar_width.clamp(160, 360);
+    // Pin cuma buat halaman web/halaman internal biasa; tab privat dan
+    // halaman pilihan durasi tidak boleh masuk (privat tidak disimpan).
+    let mut seen = std::collections::HashSet::new();
+    s.pinned_tabs.retain(|p| {
+        let ok = (p.url.starts_with("http://")
+            || p.url.starts_with("https://")
+            || (p.url.starts_with("arus://") && p.url != "arus://private"))
+            && seen.insert(p.url.clone());
+        ok
+    });
+    s.pinned_tabs.truncate(24);
+    for p in s.pinned_tabs.iter_mut() {
+        p.title = p.title.trim().chars().take(200).collect();
+        if p.title.is_empty() {
+            p.title = p.url.clone();
+        }
+    }
+    let mut tombol = Vec::new();
+    for b in s.toolbar_buttons.iter() {
+        if matches!(
+            b.as_str(),
+            "bookmark" | "history" | "downloads" | "translate" | "extension" | "private"
+        ) && !tombol.contains(b)
+        {
+            tombol.push(b.clone());
+        }
+    }
+    s.toolbar_buttons = tombol;
     s
 }
 
@@ -198,6 +280,16 @@ fn settings_get(app: AppHandle) -> Settings {
 fn settings_set(app: AppHandle, settings: Settings) -> Settings {
     let s = sanitize_settings(settings);
     save_settings(&app, &s);
+    // Mode/lebar sidebar bisa berubah dari sini (strip UI atau halaman
+    // pengaturan lewat jembatan localStorage): perbarui cache layout
+    // lalu tata ulang webview biar langsung berlaku tanpa restart.
+    #[cfg(desktop)]
+    {
+        if let Some(state) = app.try_state::<AppState>() {
+            *state.layout.lock().unwrap() = LayoutCfg::from_settings(&s);
+        }
+        layout_tabs(&app);
+    }
     s
 }
 
@@ -861,6 +953,7 @@ fn is_internal_url(url: &str) -> bool {
             | "arus://history"
             | "arus://downloads"
             | "arus://private"
+            | "arus://settings"
     )
 }
 
@@ -930,9 +1023,71 @@ struct Tabs {
     next_id: u64,
 }
 
+/// Konfigurasi layout yang dipakai geometry(): dicache di AppState biar
+/// resize jendela tidak baca settings.json tiap event. Diperbarui
+/// settings_set dan saat startup.
+#[cfg(desktop)]
+#[derive(Clone, Copy)]
+struct LayoutCfg {
+    sidebar: bool,
+    sidebar_width: f64,
+    sidebar_hidden: bool,
+}
+
+#[cfg(desktop)]
+impl LayoutCfg {
+    fn from_settings(s: &Settings) -> Self {
+        LayoutCfg {
+            sidebar: s.tab_mode == "sidebar",
+            sidebar_width: s.sidebar_width.clamp(160, 360) as f64,
+            sidebar_hidden: s.sidebar_hidden,
+        }
+    }
+}
+
+#[cfg(desktop)]
+impl Default for LayoutCfg {
+    fn default() -> Self {
+        LayoutCfg {
+            sidebar: false,
+            sidebar_width: 232.0,
+            sidebar_hidden: false,
+        }
+    }
+}
+
 #[cfg(desktop)]
 struct AppState {
     tabs: Mutex<Tabs>,
+    layout: Mutex<LayoutCfg>,
+}
+
+/// Geometri webview untuk ukuran jendela logis (w, h).
+/// Balikan: (x tab, lebar tab, lebar strip UI, tinggi strip UI).
+/// Tab selalu mulai di y=UI_HEIGHT: di mode sidebar baris atas strip
+/// (drag + tombol jendela) + toolbar + bookmark bar tetap 118px di atas
+/// area konten, sidebar menempati kolom kiri setinggi jendela.
+/// Mode atas persis seperti sebelum ada sidebar: strip full-width
+/// setinggi UI_HEIGHT, tab di bawahnya full-width.
+/// Mode sidebar: strip UI sebesar jendela penuh (bentuk L yang terlihat:
+/// sidebar kiri + bar atas), webview tab digeser x selebar sidebar dan
+/// menutupi sisanya. Sidebar sembunyi = lebar efektif 0.
+#[cfg(desktop)]
+fn geometry(app: &AppHandle, w: f64, h: f64) -> (f64, f64, f64, f64) {
+    let cfg = app
+        .try_state::<AppState>()
+        .map(|state| *state.layout.lock().unwrap())
+        .unwrap_or_default();
+    if cfg.sidebar {
+        let x = if cfg.sidebar_hidden {
+            0.0
+        } else {
+            cfg.sidebar_width
+        };
+        (x, (w - x).max(50.0), w, h)
+    } else {
+        (0.0, w, w, UI_HEIGHT)
+    }
 }
 
 #[cfg(desktop)]
@@ -979,6 +1134,7 @@ fn title_from_url(url: &str) -> String {
         "arus://history" => return "riwayat".into(),
         "arus://downloads" => return "unduhan".into(),
         "arus://private" => return "tab privat".into(),
+        "arus://settings" => return "pengaturan".into(),
         "arus://home" | "arus://customize" => return "tab baru".into(),
         _ => {}
     }
@@ -1097,8 +1253,10 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     let window = app.get_window("main").ok_or("jendela utama tidak ada")?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let scale = window.scale_factor().unwrap_or(1.0);
-    let w = size.width as f64 / scale;
-    let h = (size.height as f64 / scale - UI_HEIGHT).max(50.0);
+    let win_w = size.width as f64 / scale;
+    let win_h = size.height as f64 / scale;
+    let (tab_x, w, _, _) = geometry(app, win_w, win_h);
+    let h = (win_h - UI_HEIGHT).max(50.0);
     // Tab privat/ember: webview incognito (WebView2 InPrivate).
     let private = app
         .try_state::<AppState>()
@@ -1119,6 +1277,7 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
         "arus://history" => WebviewUrl::App("start.html?history=1".into()),
         "arus://downloads" => WebviewUrl::App("start.html?downloads=1".into()),
         "arus://private" => WebviewUrl::App("start.html?private=1".into()),
+        "arus://settings" => WebviewUrl::App("start.html?settings=1".into()),
         "arus://home" => WebviewUrl::App("start.html".into()),
         _ => WebviewUrl::External(url.parse().map_err(|_| "url tidak valid".to_string())?),
     };
@@ -1237,7 +1396,7 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     window
         .add_child(
             builder,
-            LogicalPosition::new(0.0, UI_HEIGHT),
+            LogicalPosition::new(tab_x, UI_HEIGHT),
             LogicalSize::new(w, h),
         )
         .map_err(|e| e.to_string())?;
@@ -1251,13 +1410,15 @@ fn layout_tabs(app: &AppHandle) {
     let Some(window) = app.get_window("main") else { return };
     let Ok(size) = window.inner_size() else { return };
     let scale = window.scale_factor().unwrap_or(1.0);
-    let w = size.width as f64 / scale;
-    let h = (size.height as f64 / scale - UI_HEIGHT).max(50.0);
+    let win_w = size.width as f64 / scale;
+    let win_h = size.height as f64 / scale;
+    let (tab_x, w, ui_w, ui_h) = geometry(app, win_w, win_h);
+    let h = (win_h - UI_HEIGHT).max(50.0);
     let Some(state) = app.try_state::<AppState>() else { return };
     let tabs = state.tabs.lock().unwrap();
     for t in &tabs.list {
         if let Some(wv) = app.get_webview(&tab_label(t.id)) {
-            let _ = wv.set_position(LogicalPosition::new(0.0, UI_HEIGHT));
+            let _ = wv.set_position(LogicalPosition::new(tab_x, UI_HEIGHT));
             let _ = wv.set_size(LogicalSize::new(w, h));
             if t.id == tabs.active {
                 let _ = wv.show();
@@ -1268,7 +1429,7 @@ fn layout_tabs(app: &AppHandle) {
     }
     if let Some(ui) = app.get_webview("ui") {
         let _ = ui.set_position(LogicalPosition::new(0.0, 0.0));
-        let _ = ui.set_size(LogicalSize::new(w, UI_HEIGHT));
+        let _ = ui.set_size(LogicalSize::new(ui_w, ui_h));
     }
 }
 
@@ -1515,6 +1676,8 @@ fn start_watchdog(app: AppHandle) {
                                 "arus://downloads".to_string()
                             } else if s.contains("private=1") {
                                 "arus://private".to_string()
+                            } else if s.contains("settings=1") {
+                                "arus://settings".to_string()
                             } else {
                                 "arus://home".to_string()
                             }
@@ -1698,6 +1861,7 @@ pub fn run() {
     let builder = builder
         .manage(AppState {
             tabs: Mutex::new(Tabs::default()),
+            layout: Mutex::new(LayoutCfg::default()),
         })
         .setup(|app| {
             use tauri::{LogicalPosition, LogicalSize, WebviewBuilder, WebviewUrl, WindowBuilder};
@@ -1725,6 +1889,12 @@ pub fn run() {
                 LogicalSize::new(1280.0, UI_HEIGHT),
             )?;
             let handle = app.handle().clone();
+            // Layout awal dari settings.json (mode sidebar dll) sebelum
+            // tab pertama dibuat, biar geometrinya langsung benar.
+            if let Some(state) = handle.try_state::<AppState>() {
+                *state.layout.lock().unwrap() =
+                    LayoutCfg::from_settings(&sanitize_settings(load_settings(&handle)));
+            }
             // Session restore: pulihkan tab non-privat sesi sebelumnya.
             // Cuma tab aktif yang webview-nya dibuat; sisanya tidur
             // (sleeping) biar hemat RAM, dibangunkan pas diklik.
