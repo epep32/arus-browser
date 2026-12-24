@@ -211,6 +211,21 @@ npm run tauri android build --debug --apk
   bookmark JSON + impor Chrome, tema, tab sleeping, argumen WebView2/DoH
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release
 
+## Inspirasi & kredit
+
+Arus terinspirasi [Madify](https://github.com/madriztra/Madify) —
+browser ringan Windows bershell Rust yang merender halaman pakai
+WebView2. Dari Madify datang ide tab privat/ember yang menutup
+sendiri, adblock bawaan, DNS terenkripsi, dan preset tema. Pola
+UI-nya juga ngambil referensi dari browser lain: pengelolaan tab
+sidebar ala **Arc**, halaman awal/shortcut dan extension ala
+**Chrome**, serta toolbar dan pengaturan berkategori ala
+**Microsoft Edge**.
+
+Arus adalah proyek terpisah: bukan fork Madify (atau browser mana
+pun), tidak berafiliasi dengan pembuatnya, dan seluruh kodenya
+ditulis sendiri. Terima kasih buat inspirasinya.
+
 ## Lisensi
 
 Arus Browser adalah perangkat lunak open source berlisensi
