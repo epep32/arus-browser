@@ -265,9 +265,13 @@
   $("back").onclick = () => invoke("tab_back");
   $("forward").onclick = () => invoke("tab_forward");
   $("reload").onclick = () => invoke("tab_reload");
-  $("home").onclick = () => invoke("tab_navigate", { input: "arus://home" }).then(setTabs);
+  $("home").onclick = () => { extPopupOpen = false; invoke("tab_navigate", { input: "arus://home" }).then(setTabs); };
   $("palette").onclick = () => invoke("tab_navigate", { input: "arus://customize" }).then(setTabs);
-  $("ext").onclick = () => { invoke("extensions_open_folder"); invoke("tab_navigate", { input: "arus://customize" }).then(setTabs); };
+  let extPopupOpen = false;
+  $("ext").onclick = () => {
+    extPopupOpen = !extPopupOpen;
+    invoke("tab_navigate", { input: extPopupOpen ? "arus://extensions" : "arus://home" }).then(setTabs);
+  };
   $("addr").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       invoke("tab_navigate", { input: $("addr").value }).then(setTabs);
@@ -323,6 +327,14 @@
           localStorage.setItem("arus-ext-result", JSON.stringify(
             { ts: req.ts, ok: false, error: String(err) }));
         });
+    } catch (e) {}
+  }, 600);
+
+  let extFolderTs = 0;
+  setInterval(() => {
+    try {
+      const ts = Number(localStorage.getItem("arus-ext-open-folder") || 0);
+      if (ts && ts !== extFolderTs) { extFolderTs = ts; invoke("extensions_open_folder"); }
     } catch (e) {}
   }, 600);
 

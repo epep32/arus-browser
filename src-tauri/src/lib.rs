@@ -415,8 +415,8 @@ fn normalize_input(input: &str) -> String {
     if teks.is_empty() || teks == "arus://home" {
         return "arus://home".into();
     }
-    if teks == "arus://customize" {
-        return "arus://customize".into();
+    if teks == "arus://customize" || teks == "arus://extensions" {
+        return teks.into();
     }
     if teks.starts_with("http://") || teks.starts_with("https://") {
         return teks.into();
@@ -504,6 +504,9 @@ fn tab_label(id: u64) -> String {
 
 #[cfg(desktop)]
 fn title_from_url(url: &str) -> String {
+    if url == "arus://extensions" {
+        return "extension".into();
+    }
     if url == "arus://home" || url == "arus://customize" {
         return "tab baru".into();
     }
@@ -530,8 +533,10 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     let scale = window.scale_factor().unwrap_or(1.0);
     let w = size.width as f64 / scale;
     let h = (size.height as f64 / scale - UI_HEIGHT).max(50.0);
-    let is_home = url == "arus://home" || url == "arus://customize";
-    let target = if url == "arus://customize" {
+    let is_home = url == "arus://home" || url == "arus://customize" || url == "arus://extensions";
+    let target = if url == "arus://extensions" {
+        WebviewUrl::App("start.html?extensions=1".into())
+    } else if url == "arus://customize" {
         WebviewUrl::App("start.html?customize=1".into())
     } else if is_home {
         WebviewUrl::App("start.html".into())
@@ -698,7 +703,7 @@ async fn tab_navigate(app: AppHandle, input: String) -> Result<Vec<TabInfo>, Str
         }
         active
     };
-    if url == "arus://home" || url == "arus://customize" {
+    if url == "arus://home" || url == "arus://customize" || url == "arus://extensions" {
         if let Some(wv) = app.get_webview(&tab_label(id)) {
             let _ = wv.close();
         }

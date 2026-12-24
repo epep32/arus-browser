@@ -175,6 +175,35 @@
   #setup-ext-input { margin-top:18px; }
   #setup-ext-status { font-size:13px; color:var(--muted); }
   #setup-ext-list { font-size:13px; color:var(--muted); margin-top:10px; line-height:1.6; }
+  /* ---- popup pasang extension (tombol puzzle) ---- */
+  #ext-popup {
+    position:fixed; inset:0; z-index:15; display:none;
+    background:rgba(0,0,0,.28);
+  }
+  #ext-popup.open { display:block; }
+  #ext-card {
+    position:absolute; top:12px; right:12px; width:min(380px,calc(100vw - 24px));
+    background:var(--panel); color:var(--text); text-align:left;
+    border:1px solid var(--border); border-radius:12px;
+    box-shadow:0 8px 28px rgba(0,0,0,.35); padding:20px;
+  }
+  #ext-card h2 { font-size:16px; font-weight:500; margin-bottom:6px; }
+  #ext-card .sub { font-size:12.5px; color:var(--muted); line-height:1.55; margin-bottom:14px; }
+  #ext-popup-close {
+    position:absolute; top:10px; right:10px; border:none; background:none;
+    color:var(--muted); font-size:20px; cursor:pointer; width:32px; height:32px;
+    border-radius:50%;
+  }
+  #ext-popup-close:hover { background:var(--hover); color:var(--text); }
+  #ext-popup-input {
+    width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit;
+  }
+  #ext-popup-input:focus { border-color:var(--accent); }
+  #ext-popup-status { font-size:13px; color:var(--muted); }
+  #ext-popup-list { font-size:13px; color:var(--muted); margin-top:12px; line-height:1.6; }
+  #ext-open-folder { margin-top:14px; font-size:12.5px; padding:7px 14px; }
 </style>
 </head>
 <body>
@@ -230,7 +259,7 @@
     </div>
 
     <h3>extension chrome</h3>
-    <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol puzzle di toolbar membuka foldernya), lalu restart.</p>
+    <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol buka folder extensions di popup puzzle), lalu restart.</p>
     <input id="ext-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
     <div class="row">
       <button class="btn-primary" id="ext-install" type="button">pasang</button>
@@ -243,6 +272,21 @@
       <button class="btn-ghost" id="setup-rerun" type="button">jalankan setup lagi</button>
     </div>
   </aside>
+
+  <div id="ext-popup" role="dialog" aria-label="pasang extension chrome">
+    <div id="ext-card">
+      <button id="ext-popup-close" type="button" title="tutup">×</button>
+      <h2>pasang extension chrome</h2>
+      <p class="sub">tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif.</p>
+      <input id="ext-popup-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
+      <div class="row">
+        <button class="btn-primary" id="ext-popup-install" type="button">pasang</button>
+        <span id="ext-popup-status"></span>
+      </div>
+      <div id="ext-popup-list">belum ada extension terpasang.</div>
+      <button class="btn-ghost" id="ext-open-folder" type="button">buka folder extensions</button>
+    </div>
+  </div>
 
   <div id="setup" role="dialog" aria-label="setup pertama kali">
     <div id="setup-card">
@@ -433,6 +477,22 @@
   if (new URLSearchParams(location.search).get("customize") === "1" || location.hash === "#customize") {
     $("panel").classList.add("open");
   }
+  // Popup extension: dibuka tombol puzzle di toolbar (arus://extensions).
+  function tutupExtPopup() { $("ext-popup").classList.remove("open"); }
+  if (new URLSearchParams(location.search).get("extensions") === "1") {
+    $("ext-popup").classList.add("open");
+    setTimeout(() => $("ext-popup-input").focus(), 50);
+  }
+  $("ext-popup-close").onclick = tutupExtPopup;
+  $("ext-popup").addEventListener("click", (e) => {
+    if (e.target === $("ext-popup")) tutupExtPopup();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") tutupExtPopup();
+  });
+  $("ext-open-folder").onclick = () => {
+    try { localStorage.setItem("arus-ext-open-folder", String(Date.now())); } catch (e) {}
+  };
 
   $("search").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -517,7 +577,7 @@
 
   apply();
   const params = new URLSearchParams(location.search);
-  if (!settings.setup_done || params.get("setup") === "1") {
+  if (params.get("extensions") !== "1" && (!settings.setup_done || params.get("setup") === "1")) {
     openSetup(Number(params.get("step")) || 0);
   } else if (window.matchMedia && matchMedia("(pointer:fine)").matches) {
     // Fokus otomatis cuma di perangkat pointer halus (desktop); di HP jangan
@@ -531,12 +591,13 @@
     // ditulis ke localStorage, strip UI yang punya IPC meneruskannya ke
     // Rust, hasilnya ditulis balik dan dipantau di sini.
     var boxes = [document.getElementById("ext-list"),
-                 document.getElementById("setup-ext-list")];
+                 document.getElementById("setup-ext-list"),
+                 document.getElementById("ext-popup-list")];
     function renderList(list) {
       boxes.forEach(function (box) {
         if (!box) return;
         if (!list || !list.length) {
-          box.textContent = box.id === "ext-list" ? "belum ada extension terpasang." : "";
+          box.textContent = box.id === "setup-ext-list" ? "" : "belum ada extension terpasang.";
           return;
         }
         box.textContent = "";
@@ -558,6 +619,9 @@
       { btn: document.getElementById("ext-install"),
         input: document.getElementById("ext-input"),
         status: document.getElementById("ext-status") },
+      { btn: document.getElementById("ext-popup-install"),
+        input: document.getElementById("ext-popup-input"),
+        status: document.getElementById("ext-popup-status") },
       { btn: document.getElementById("setup-ext-install"),
         input: document.getElementById("setup-ext-input"),
         status: document.getElementById("setup-ext-status") }
