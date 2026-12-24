@@ -85,7 +85,9 @@ Arus sendiri, konsisten di Windows dan Android (Capacitor):
   `Ctrl+Shift+N`, pilih umur 5/15/30/60 menit: tab incognito WebView2
   dengan hitung mundur `mm:ss` di tab strip yang menutup sendiri pas
   waktunya habis. Tidak masuk riwayat, session restore, atau bookmark
-  (bintang nonaktif), tidak ditidurkan tab-sleeping, dan extension mati
+  (bintang nonaktif), tidak ditidurkan tab-sleeping, dan extension mati. Profilnya terpisah per tab (`private-profile-*` di folder data,
+  dihapus saat tab ditutup) supaya tidak bentrok environment WebView2
+  dengan tab biasa yang extension-nya aktif
   di dalamnya. Jujur: ini bukan anonim — situs tetap melihat IP kamu,
   jaringan/ISP tetap tahu domain yang dihubungi, dan file yang diunduh
   dari tab privat tetap tersimpan di folder Downloads.

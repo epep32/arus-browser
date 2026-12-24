@@ -1246,6 +1246,41 @@ fn unique_download_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf
     dir.join(format!("{stem}-{}{ext}", unix_now()))
 }
 
+/// Folder profil terpisah per tab privat. WAJIB terpisah: webview tab
+/// biasa dibuat dengan browser_extensions_enabled (opsi environment
+/// WebView2), sedangkan tab privat tanpa extension. Environment
+/// WebView2 yang sama (folder data sama) tapi opsi berbeda ditolak
+/// WebView2 -> pembuatan webview gagal / layar putih. Profil terpisah
+/// = environment sendiri, incognito jalan, cookie/storage benar-benar
+/// tidak nyampur dengan tab biasa.
+#[cfg(desktop)]
+fn private_profile_dir(app: &AppHandle, id: u64) -> Option<std::path::PathBuf> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .ok()?
+        .join(format!("private-profile-{id}"));
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}
+
+/// Hapus folder profil tab privat setelah webview-nya tutup (file
+/// masih dikunci WebView2 sesaat, jadi tunggu di thread latar).
+#[cfg(desktop)]
+fn cleanup_private_profile(app: &AppHandle, id: u64) {
+    if let Ok(base) = app.path().app_data_dir() {
+        let dir = base.join(format!("private-profile-{id}"));
+        std::thread::spawn(move || {
+            for _ in 0..10 {
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                if std::fs::remove_dir_all(&dir).is_ok() || !dir.exists() {
+                    break;
+                }
+            }
+        });
+    }
+}
+
 /// Bikin child webview buat satu tab di bawah strip UI.
 #[cfg(desktop)]
 fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
@@ -1284,6 +1319,9 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     let mut builder = WebviewBuilder::new(tab_label(id), target);
     if private {
         builder = builder.incognito(true);
+        if let Some(dir) = private_profile_dir(app, id) {
+            builder = builder.data_directory(dir);
+        }
     } else if let Some(dir) = extensions_dir(app) {
         // Extension Chrome unpacked dari folder extensions di app data.
         // Semua webview non-privat harus konsisten, environment
@@ -1469,7 +1507,26 @@ fn create_tab(
         tabs.active = id;
         id
     };
-    spawn_tab_webview(app, id, url)?;
+    if let Err(e) = spawn_tab_webview(app, id, url) {
+        // Gagal bikin webview: jangan tinggalkan tab hantu layar putih.
+        let state = app.state::<AppState>();
+        let mut tabs = state.tabs.lock().unwrap();
+        tabs.list.retain(|t| t.id != id);
+        if tabs.active == id {
+            tabs.active = tabs.list.last().map(|t| t.id).unwrap_or(0);
+        }
+        drop(tabs);
+        if private {
+            cleanup_private_profile(app, id);
+        }
+        layout_tabs(app);
+        emit_state(app);
+        return Err(if private {
+            format!("tab privat gagal dibuat ({e}). coba lagi, atau tutup tab privat lain dulu")
+        } else {
+            e
+        });
+    }
     layout_tabs(app);
     emit_state(app);
     save_session(app);
@@ -1479,8 +1536,23 @@ fn create_tab(
 /// Tutup tab; kalau habis, buka tab awal baru biar jendela tidak kosong.
 #[cfg(desktop)]
 fn close_tab_internal(app: &AppHandle, id: u64) {
+    let was_private = app
+        .try_state::<AppState>()
+        .map(|state| {
+            state
+                .tabs
+                .lock()
+                .unwrap()
+                .list
+                .iter()
+                .any(|t| t.id == id && t.private)
+        })
+        .unwrap_or(false);
     if let Some(wv) = app.get_webview(&tab_label(id)) {
         let _ = wv.close();
+    }
+    if was_private {
+        cleanup_private_profile(app, id);
     }
     let empty = {
         let state = app.state::<AppState>();
@@ -1889,6 +1961,19 @@ pub fn run() {
                 LogicalSize::new(1280.0, UI_HEIGHT),
             )?;
             let handle = app.handle().clone();
+            // Bersihkan profil tab privat sisa sesi/crash sebelumnya.
+            if let Ok(base) = handle.path().app_data_dir() {
+                if let Ok(entries) = std::fs::read_dir(&base) {
+                    for e in entries.flatten() {
+                        if e.file_name()
+                            .to_string_lossy()
+                            .starts_with("private-profile-")
+                        {
+                            let _ = std::fs::remove_dir_all(e.path());
+                        }
+                    }
+                }
+            }
             // Layout awal dari settings.json (mode sidebar dll) sebelum
             // tab pertama dibuat, biar geometrinya langsung benar.
             if let Some(state) = handle.try_state::<AppState>() {
