@@ -856,11 +856,31 @@
   // Jembatan install extension: panel di halaman awal menulis permintaan ke
   // localStorage, strip ini (yang punya IPC) meneruskan ke Rust.
   let extRequestTs = 0;
+  let extInstallingTs = 0;
+  listen("arus-ext-progress", (e) => {
+    if (!extInstallingTs) return;
+    try {
+      localStorage.setItem("arus-ext-progress", JSON.stringify(
+        Object.assign({ ts: extInstallingTs }, e.payload || {})));
+    } catch (err) {}
+  });
   setInterval(() => {
     try {
       const req = JSON.parse(localStorage.getItem("arus-ext-request") || "null");
       if (!req || !req.ts || req.ts === extRequestTs) return;
       extRequestTs = req.ts;
+      if (extInstallingTs) {
+        // Jangan jalankan unduhan kedua barengan; yang pertama biar selesai.
+        localStorage.setItem("arus-ext-result", JSON.stringify(
+          { ts: req.ts, ok: false,
+            error: "lagi memasang extension lain, tunggu sampai selesai dulu." }));
+        return;
+      }
+      extInstallingTs = req.ts;
+      try {
+        localStorage.setItem("arus-ext-progress", JSON.stringify(
+          { ts: req.ts, downloaded: 0, total: null, attempt: 1 }));
+      } catch (err) {}
       invoke("extensions_install", { input: req.input })
         .then(info => invoke("extensions_list").then(list => {
           localStorage.setItem("arus-ext-list", JSON.stringify(list));
@@ -870,7 +890,8 @@
         .catch(err => {
           localStorage.setItem("arus-ext-result", JSON.stringify(
             { ts: req.ts, ok: false, error: String(err) }));
-        });
+        })
+        .finally(() => { if (extInstallingTs === req.ts) extInstallingTs = 0; });
     } catch (e) {}
   }, 600);
 

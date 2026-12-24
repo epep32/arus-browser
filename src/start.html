@@ -1684,24 +1684,37 @@
     function setSibuk(sibuk) {
       forms.forEach(function (f) { f.btn.disabled = sibuk; });
     }
+    var terakhirKabar = 0;
     function pasang(form) {
+      if (menunggu) return;
       var teks = form.input.value.trim();
       if (!teks) { form.status.textContent = "tempel link atau id-nya dulu."; return; }
       menunggu = Date.now();
+      terakhirKabar = Date.now();
       try {
         localStorage.removeItem("arus-ext-result");
+        localStorage.removeItem("arus-ext-progress");
         localStorage.setItem("arus-ext-request", JSON.stringify({ ts: menunggu, input: teks }));
       } catch (e) {}
       setSibuk(true);
-      setStatus("mengunduh dari chrome web store...");
-      setTimeout(function () {
-        if (menunggu) {
+      setStatus("menghubungi chrome web store...");
+      // Unduhan sekarang retry sendiri di Rust dan ngabarin progress.
+      // Di sini cuma nyerah kalau 4 menit tidak ada kabar sama sekali
+      // (misal dibuka di HP, jembatannya memang tidak ada). Dulu batasnya
+      // 90 detik total: wifi lambat = UI nyerah, user klik lagi, dua
+      // unduhan balapan dan kelihatan putus terus.
+      var cekDiam = setInterval(function () {
+        if (!menunggu) { clearInterval(cekDiam); return; }
+        if (Date.now() - terakhirKabar > 240000) {
+          clearInterval(cekDiam);
           menunggu = 0;
           setSibuk(false);
-          setStatus("tidak ada jawaban, ini khusus arus windows ya.");
+          setStatus("tidak ada jawaban dari arus. ini khusus arus windows ya, " +
+            "dan jangan tutup jendelanya selama mengunduh.");
         }
-      }, 90000);
+      }, 5000);
     }
+    function formatMB(b) { return (b / 1048576).toFixed(1).replace(".", ",") + " MB"; }
     forms.forEach(function (f) {
       f.btn.onclick = function () { pasang(f); };
       f.input.addEventListener("keydown", function (e) { if (e.key === "Enter") pasang(f); });
@@ -1709,6 +1722,25 @@
     setInterval(function () {
       if (!menunggu) return;
       try {
+        var prog = JSON.parse(localStorage.getItem("arus-ext-progress") || "null");
+        if (prog && prog.ts === menunggu) {
+          terakhirKabar = Date.now();
+          var teksProg;
+          if (prog.total) {
+            var persen = Math.min(100, Math.floor(prog.downloaded * 100 / prog.total));
+            teksProg = "mengunduh... " + persen + "% (" +
+              formatMB(prog.downloaded) + " dari " + formatMB(prog.total) + ")";
+          } else if (prog.downloaded > 0) {
+            teksProg = "mengunduh... " + formatMB(prog.downloaded);
+          } else {
+            teksProg = "menghubungi chrome web store...";
+          }
+          if (prog.attempt > 1) {
+            teksProg += " koneksi sempat putus, nyoba lagi (percobaan " +
+              prog.attempt + "/4), lanjut dari yang sudah keunduh.";
+          }
+          setStatus(teksProg);
+        }
         var hasil = JSON.parse(localStorage.getItem("arus-ext-result") || "null");
         if (!hasil || hasil.ts !== menunggu) return;
         menunggu = 0;

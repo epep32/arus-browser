@@ -802,39 +802,177 @@ fn extract_extension_id(input: &str) -> Option<String> {
     None
 }
 
-fn download_crx(id: &str) -> Result<Vec<u8>, String> {
+// === unduh-tahan-putus: mulai (diextract buat tes lokal) ===
+// Unduhan .crx yang tahan koneksi putus-putus:
+// - TIDAK ada timeout total (dulu 60 detik total, wifi lambat = putus di
+//   tengah terus). Yang dibatasi cuma: connect 15 dtk, dan diam tanpa data
+//   30 dtk per bacaan.
+// - Gagal jaringan/5xx/429 diulang sampai 4 kali dengan jeda, dan kalau
+//   sebagian file sudah keunduh, lanjut pakai Range (resume), bukan dari nol.
+// - Progress dilaporkan lewat callback biar UI bisa nampilin persen/MB.
+const CRX_MAKS: u64 = 64 * 1024 * 1024;
+const CRX_PERCOBAAN: u32 = 4;
+
+fn unduh_dengan_retry(
+    url: &str,
+    jeda: &[std::time::Duration],
+    mut progress: impl FnMut(u64, Option<u64>, u32),
+) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    let url = format!(
-        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
-    );
     let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout_connect(std::time::Duration::from_secs(15))
+        .timeout_read(std::time::Duration::from_secs(30))
+        .timeout_write(std::time::Duration::from_secs(15))
+        .redirects(10)
+        .user_agent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
+             (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
         .build();
-    let resp = agent.get(&url).call().map_err(|e| match e {
-        ureq::Error::Status(404, _) | ureq::Error::Status(204, _) => {
-            "extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".to_string()
+    let mut buf: Vec<u8> = Vec::new();
+    let mut total_diketahui: Option<u64> = None;
+    let mut error_terakhir = String::new();
+    for percobaan in 1..=CRX_PERCOBAAN {
+        if percobaan > 1 {
+            let j = jeda
+                .get((percobaan - 2) as usize)
+                .copied()
+                .unwrap_or(std::time::Duration::from_secs(10));
+            std::thread::sleep(j);
+            progress(buf.len() as u64, total_diketahui, percobaan);
         }
-        ureq::Error::Status(code, _) => {
-            format!("unduhan dari Google gagal (HTTP {code}). coba lagi nanti.")
+        let mut req = agent.get(url);
+        if !buf.is_empty() {
+            req = req.set("Range", &format!("bytes={}-", buf.len()));
         }
-        _ => "gagal menghubungi Google, cek koneksi internet lu.".to_string(),
-    })?;
-    if resp.status() == 204 {
-        return Err("extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".into());
+        let resp = match req.call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(404, _)) | Err(ureq::Error::Status(204, _)) => {
+                return Err(
+                    "extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya."
+                        .into(),
+                );
+            }
+            Err(ureq::Error::Status(403, _)) => {
+                return Err("Google menolak unduhan ini (HTTP 403). extension-nya mungkin \
+                            berbayar, terbatas wilayah, atau butuh akun. coba cara manual \
+                            di popup puzzle."
+                    .into());
+            }
+            Err(ureq::Error::Status(code, _)) => {
+                error_terakhir = format!("server Google lagi bermasalah (HTTP {code})");
+                continue;
+            }
+            Err(e) => {
+                error_terakhir = format!("koneksi ke Google putus ({e})");
+                continue;
+            }
+        };
+        if resp.status() == 204 {
+            return Err(
+                "extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".into(),
+            );
+        }
+        // 206 = resume diterima; 200 = server ngirim dari awal, buang parsial.
+        let mulai_dari = if resp.status() == 206 { buf.len() as u64 } else { 0 };
+        if mulai_dari == 0 {
+            buf.clear();
+        }
+        let sisa_dijanjikan: Option<u64> = resp
+            .header("Content-Length")
+            .and_then(|v| v.trim().parse().ok());
+        if let Some(sisa) = sisa_dijanjikan {
+            total_diketahui = Some(mulai_dari + sisa);
+            if mulai_dari + sisa > CRX_MAKS {
+                return Err("extension-nya kegedean (di atas 64 MB), tidak dipasang.".into());
+            }
+        }
+        let mut reader = resp.into_reader();
+        let mut potong = [0u8; 64 * 1024];
+        let mut terakhir_lapor = std::time::Instant::now();
+        let hasil_baca = loop {
+            match reader.read(&mut potong) {
+                Ok(0) => break Ok(()),
+                Ok(n) => {
+                    buf.extend_from_slice(&potong[..n]);
+                    if buf.len() as u64 > CRX_MAKS {
+                        return Err(
+                            "extension-nya kegedean (di atas 64 MB), tidak dipasang.".into()
+                        );
+                    }
+                    if terakhir_lapor.elapsed() >= std::time::Duration::from_millis(250) {
+                        terakhir_lapor = std::time::Instant::now();
+                        progress(buf.len() as u64, total_diketahui, percobaan);
+                    }
+                }
+                Err(e) => break Err(e),
+            }
+        };
+        progress(buf.len() as u64, total_diketahui, percobaan);
+        match hasil_baca {
+            Ok(()) => {
+                if let Some(total) = total_diketahui {
+                    if (buf.len() as u64) < total {
+                        // Server nutup koneksi sebelum file lengkap.
+                        error_terakhir = format!(
+                            "file belum lengkap ({:.1} dari {:.1} MB)",
+                            buf.len() as f64 / 1048576.0,
+                            total as f64 / 1048576.0
+                        );
+                        continue;
+                    }
+                }
+                if buf.len() < 100 {
+                    return Err("extension tidak ditemukan di Chrome Web Store. \
+                                cek lagi link/ID-nya."
+                        .into());
+                }
+                return Ok(buf);
+            }
+            Err(e) => {
+                error_terakhir = format!(
+                    "unduhan terputus di {:.1} MB ({e})",
+                    buf.len() as f64 / 1048576.0
+                );
+                continue;
+            }
+        }
     }
-    const MAKS: u64 = 64 * 1024 * 1024;
-    let mut buf = Vec::new();
-    resp.into_reader()
-        .take(MAKS + 1)
-        .read_to_end(&mut buf)
-        .map_err(|_| "unduhan terputus di tengah jalan, coba lagi.".to_string())?;
-    if buf.len() as u64 > MAKS {
-        return Err("extension-nya kegedean (di atas 64 MB), tidak dipasang.".into());
-    }
-    if buf.len() < 100 {
-        return Err("extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".into());
-    }
-    Ok(buf)
+    Err(format!(
+        "unduhan gagal setelah {CRX_PERCOBAAN} kali coba: {error_terakhir}. \
+         cek koneksi/wifi lu, terus coba lagi. kalau tetap gagal, pakai cara \
+         manual di popup puzzle."
+    ))
+}
+// === unduh-tahan-putus: selesai ===
+
+#[derive(Clone, Serialize)]
+struct ExtProgress {
+    downloaded: u64,
+    total: Option<u64>,
+    attempt: u32,
+}
+
+fn download_crx(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
+    use tauri::Emitter;
+    let url = format!(
+        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D{id}%26installsource%3Dondemand%26uc"
+    );
+    let app = app.clone();
+    unduh_dengan_retry(
+        &url,
+        &[
+            std::time::Duration::from_secs(2),
+            std::time::Duration::from_secs(5),
+            std::time::Duration::from_secs(10),
+        ],
+        move |downloaded, total, attempt| {
+            let _ = app.emit(
+                "arus-ext-progress",
+                ExtProgress { downloaded, total, attempt },
+            );
+        },
+    )
 }
 
 fn crx_zip_offset(data: &[u8]) -> Result<usize, String> {
@@ -865,7 +1003,7 @@ fn install_extension_blocking(app: &AppHandle, input: &str) -> Result<ExtensionI
         "link/ID tidak dikenali. tempel link Chrome Web Store atau ID extension (32 huruf).",
     )?;
     let dir = extensions_dir(app).ok_or("folder extensions tidak ketemu")?;
-    let data = download_crx(&id)?;
+    let data = download_crx(app, &id)?;
     let offset = crx_zip_offset(&data)?;
     let mut arsip = zip::ZipArchive::new(std::io::Cursor::new(&data[offset..]))
         .map_err(|_| "isi extension tidak bisa dibaca (arsip rusak).".to_string())?;
@@ -924,9 +1062,30 @@ fn install_extension_blocking(app: &AppHandle, input: &str) -> Result<ExtensionI
 
 #[tauri::command]
 async fn extensions_install(app: AppHandle, input: String) -> Result<ExtensionInfo, String> {
-    tauri::async_runtime::spawn_blocking(move || install_extension_blocking(&app, &input))
-        .await
-        .map_err(|_| "proses pemasangan gagal, coba lagi.".to_string())?
+    // Satu pemasangan dalam satu waktu. Klik berulang pas unduhan lambat
+    // dulu bikin dua proses nulis folder .tmp yang sama dan saling
+    // menghapus — kelihatannya kayak unduhan putus terus.
+    static SEDANG_PASANG: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
+    if SEDANG_PASANG
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+        )
+        .is_err()
+    {
+        return Err("lagi memasang extension lain, tunggu sampai selesai dulu.".into());
+    }
+    let hasil = tauri::async_runtime::spawn_blocking(move || {
+        install_extension_blocking(&app, &input)
+    })
+    .await
+    .map_err(|_| "proses pemasangan gagal, coba lagi.".to_string())
+    .and_then(|r| r);
+    SEDANG_PASANG.store(false, std::sync::atomic::Ordering::SeqCst);
+    hasil
 }
 
 #[tauri::command]
