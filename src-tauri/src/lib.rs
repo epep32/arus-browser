@@ -701,6 +701,10 @@ pub fn run() {
             include_str!("mobile_bar.js")
         );
         WebviewWindowBuilder::new(app, "main", WebviewUrl::App("start.html".into()))
+            // Skema https biar origin start.html https://tauri.localhost
+            // (tombol home di mobile_bar.js nunjuk ke situ). Di tauri.conf.json
+            // useHttpsScheme cuma valid di app.windows[], bukan di app.
+            .use_https_scheme(true)
             .initialization_script(script)
             .build()?;
         Ok(())

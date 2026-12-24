@@ -5,8 +5,7 @@
       "csp": null
     },
     "windows": [],
-    "withGlobalTauri": true,
-    "useHttpsScheme": true
+    "withGlobalTauri": true
   },
   "build": {
     "frontendDist": "../src"
