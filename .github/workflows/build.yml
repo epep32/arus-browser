@@ -21,15 +21,23 @@ jobs:
         run: python scripts/make_icon.py
       - name: pasang tauri cli
         run: npm install
-      - name: build exe
+      - name: build exe portable
         run: npm run tauri build -- --no-bundle
+      - name: build installer nsis
+        run: npm run tauri build -- --bundles nsis
       - name: siapkan artifact
         shell: pwsh
-        run: Copy-Item src-tauri/target/release/arus.exe Arus-Browser.exe
+        run: |
+          Copy-Item src-tauri/target/release/arus.exe Arus-Browser.exe
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Copy-Item $setup.FullName Arus-Browser-Setup.exe
+          Get-Item Arus-Browser.exe, Arus-Browser-Setup.exe | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: arus-windows-exe
-          path: Arus-Browser.exe
+          path: |
+            Arus-Browser.exe
+            Arus-Browser-Setup.exe
 
   android-apk:
     runs-on: ubuntu-latest
@@ -100,10 +108,16 @@ jobs:
             Fitur: multi-tab, tema dark/light, bookmark persisten,
             tab sleeping hemat RAM, WebView2 irit memori.
 
-            - `Arus-Browser.exe` — Windows, butuh WebView2 Runtime
-              (biasanya sudah ada di Windows 10/11).
+            - `Arus-Browser-Setup.exe` — installer Windows (disarankan):
+              pasang Arus + shortcut di desktop dan Start Menu, tanpa hak admin.
+              Pin ke taskbar: klik kanan shortcut-nya, pilih "Pin to taskbar"
+              (Windows tidak mengizinkan installer mem-pin sendiri).
+            - `Arus-Browser.exe` — Windows portable, tanpa instal.
+              Keduanya butuh WebView2 Runtime (biasanya sudah ada di
+              Windows 10/11; installer mengunduhnya otomatis kalau belum ada).
             - `Arus-Browser.apk` — Android, build release semua arsitektur, bisa langsung
               diinstal (aktifkan instal dari sumber tidak dikenal).
           files: |
+            hasil/arus-windows-exe/Arus-Browser-Setup.exe
             hasil/arus-windows-exe/Arus-Browser.exe
             hasil/arus-android-apk/Arus-Browser.apk
