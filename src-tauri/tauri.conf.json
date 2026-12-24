@@ -12,11 +12,31 @@
   },
   "bundle": {
     "active": true,
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
     ],
-    "targets": "all"
+    "publisher": "epep32",
+    "copyright": "Copyright (c) 2026 epep32",
+    "category": "Utility",
+    "shortDescription": "Browser ringan bershell Rust, engine Chromium",
+    "longDescription": "Arus Browser - browser ringan bershell Rust (Tauri v2), engine Chromium (WebView2 di Windows). Multi-tab, tema dark/light, custom warna dan latar, bookmark persisten, tab sleeping hemat RAM.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": [
+          "Indonesian",
+          "English"
+        ]
+      }
+    }
   },
   "identifier": "id.epep32.arus",
   "productName": "Arus",

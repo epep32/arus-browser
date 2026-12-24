@@ -58,14 +58,34 @@ tertutup bar (sembunyikan bar kalau mengganggu).
 
 Build dibuat otomatis oleh GitHub Actions setiap ada push ke `main`:
 
-- Tab **Releases** — file `.exe` (Windows) dan `.apk` (Android) siap download.
+- Tab **Releases** — installer + `.exe` portable (Windows) dan `.apk`
+  (Android) siap download.
 - Tab **Actions** — artifact dari build terakhir, kalau release belum terbit.
 
-Catatan APK: ini build debug yang ditandatangani kunci debug, jadi bisa langsung
-diinstal (aktifkan "instal dari sumber tidak dikenal"), tapi bukan build Play Store.
+### Windows: installer (disarankan)
 
-Di Windows, `.exe`-nya butuh WebView2 Runtime — di Windows 10/11 modern biasanya
-sudah terpasang bawaan. Kalau belum, unduh gratis dari Microsoft.
+Unduh **`Arus-Browser-Setup.exe`** dari Releases, jalankan, ikuti wizard-nya.
+Installer NSIS ini memasang Arus untuk user kamu saja (tanpa hak admin),
+membuat **shortcut di desktop** dan entri di **Start Menu**, dan mendaftarkan
+uninstall di Settings. Kalau WebView2 Runtime belum ada, installer mengunduh
+bootstrapper-nya otomatis.
+
+**Pin ke taskbar:** Windows 10/11 tidak mengizinkan installer mem-pin aplikasi
+ke taskbar — itu keputusan Microsoft, pin hanya boleh dilakukan user sendiri.
+Caranya gampang: klik kanan shortcut Arus di desktop (atau ikonnya di Start
+Menu / taskbar saat Arus jalan), pilih **"Pin to taskbar"**. Sekali pin,
+nempel permanen.
+
+Versi portable tetap ada: `Arus-Browser.exe` bisa langsung dijalankan tanpa
+instal, tapi tidak membuat shortcut apa pun.
+
+Catatan APK: build release semua arsitektur yang ditandatangani kunci debug,
+jadi bisa langsung diinstal (aktifkan "instal dari sumber tidak dikenal"),
+tapi bukan build Play Store.
+
+Di Windows, Arus butuh WebView2 Runtime — di Windows 10/11 modern biasanya
+sudah terpasang bawaan. Kalau belum, installer yang mengurusnya, atau unduh
+gratis dari Microsoft buat versi portable.
 
 ## Build sendiri
 
