@@ -178,8 +178,9 @@ fn settings_set(app: AppHandle, settings: Settings) -> Settings {
 // ---------- extension Chrome (Windows/WebView2) ----------
 // WebView2 bisa menjalankan extension Chromium unpacked. Foldernya di app
 // data: extensions/<nama>/manifest.json. Dimuat saat webview dibuat, jadi
-// extension baru aktif setelah Arus direstart. Chrome Web Store tidak bisa
-// install satu klik di WebView2; user unduh .crx lalu unzip ke folder ini.
+// extension baru aktif setelah Arus direstart. Install dari Chrome Web Store:
+// panel extension menerima link/ID, Rust mengunduh .crx dari endpoint resmi
+// Google (clients2.google.com) lalu mengekstraknya ke folder ini.
 
 #[derive(Clone, Serialize)]
 struct ExtensionInfo {
@@ -192,24 +193,30 @@ fn extensions_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
     let dir = app.path().app_data_dir().ok()?.join("extensions");
     let _ = std::fs::create_dir_all(&dir);
     let readme = dir.join("CARA-PASANG.txt");
-    if !readme.exists() {
-        let _ = std::fs::write(&readme, concat!(
-            "Cara pasang extension Chrome di Arus (Windows):\n\n",
-            "1. Buka Chrome Web Store di browser, cari extension-nya.\n",
-            "2. Unduh file .crx-nya (tombol Add to Chrome tidak jalan di Arus;\n",
-            "   pakai situs pengunduh crx atau salin folder extension dari\n",
-            "   Chrome yang sudah terpasang: %LOCALAPPDATA%\\Google\\Chrome\\\n",
-            "   User Data\\Default\\Extensions\\<id>\\<versi>).\n",
-            "3. .crx itu arsip zip: ganti ekstensi jadi .zip lalu ekstrak,\n",
-            "   atau ekstrak langsung pakai 7-Zip.\n",
-            "4. Taruh hasil ekstrak sebagai subfolder di folder ini, pastikan\n",
-            "   manifest.json ada langsung di dalam subfolder itu:\n",
-            "   extensions\\nama-extension\\manifest.json\n",
-            "5. Tutup dan buka lagi Arus. Extension aktif di semua tab.\n\n",
-            "Hapus extension: hapus subfolder-nya, lalu restart Arus.\n",
-            "Catatan: tidak semua extension jalan; yang butuh API khusus\n",
-            "Chrome (misal sinkronisasi akun, tab group) bisa gagal sebagian.\n",
-        ));
+    let isi = concat!(
+        "Cara pasang extension Chrome di Arus (Windows):\n\n",
+        "CARA UTAMA — langsung dari Chrome Web Store:\n",
+        "1. Buka Chrome Web Store, cari extension-nya, salin link halamannya.\n",
+        "2. Di Arus klik tombol puzzle, tempel link (atau ID extension) di\n",
+        "   kolom extension chrome, klik pasang.\n",
+        "3. Arus mengunduh .crx resmi dari Google dan memasangnya ke folder ini.\n",
+        "4. Tutup dan buka lagi Arus. Extension aktif di semua tab.\n\n",
+        "CARA MANUAL (kalau cara utama gagal):\n",
+        "1. Unduh file .crx, ekstrak isinya (.crx itu arsip zip).\n",
+        "   Atau salin folder extension dari Chrome yang sudah terpasang:\n",
+        "   %LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Extensions\\<id>\\<versi>\n",
+        "2. Taruh hasil ekstrak sebagai subfolder di folder ini, pastikan\n",
+        "   manifest.json ada langsung di dalam subfolder itu:\n",
+        "   extensions\\nama-extension\\manifest.json\n",
+        "3. Tutup dan buka lagi Arus.\n\n",
+        "Hapus extension: hapus subfolder-nya, lalu restart Arus.\n",
+        "Update extension: pasang ulang dari panel, folder lama diganti.\n",
+        "Catatan: tidak semua extension jalan; yang butuh API khusus\n",
+        "Chrome (misal sinkronisasi akun, tab group) bisa gagal sebagian.\n",
+        "Extension berbayar/terbatas wilayah/akun mungkin tidak bisa diunduh.\n",
+    );
+    if std::fs::read_to_string(&readme).ok().as_deref() != Some(isi) {
+        let _ = std::fs::write(&readme, isi);
     }
     Some(dir)
 }
@@ -245,6 +252,148 @@ fn list_extensions(app: &AppHandle) -> Vec<ExtensionInfo> {
 #[tauri::command]
 fn extensions_list(app: AppHandle) -> Vec<ExtensionInfo> {
     list_extensions(&app)
+}
+
+
+// ---------- install extension dari Chrome Web Store ----------
+
+fn extract_extension_id(input: &str) -> Option<String> {
+    // ID extension Chrome: 32 huruf a-p. Di link store dia segmen terakhir;
+    // user juga boleh tempel ID-nya langsung.
+    let lower = input.trim().to_lowercase();
+    for token in lower.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if token.len() == 32 && token.chars().all(|c| ('a'..='p').contains(&c)) {
+            return Some(token.to_string());
+        }
+    }
+    None
+}
+
+fn download_crx(id: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let url = format!(
+        "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc"
+    );
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(60))
+        .build();
+    let resp = agent.get(&url).call().map_err(|e| match e {
+        ureq::Error::Status(404, _) | ureq::Error::Status(204, _) => {
+            "extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".to_string()
+        }
+        ureq::Error::Status(code, _) => {
+            format!("unduhan dari Google gagal (HTTP {code}). coba lagi nanti.")
+        }
+        _ => "gagal menghubungi Google, cek koneksi internet lu.".to_string(),
+    })?;
+    if resp.status() == 204 {
+        return Err("extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".into());
+    }
+    const MAKS: u64 = 64 * 1024 * 1024;
+    let mut buf = Vec::new();
+    resp.into_reader()
+        .take(MAKS + 1)
+        .read_to_end(&mut buf)
+        .map_err(|_| "unduhan terputus di tengah jalan, coba lagi.".to_string())?;
+    if buf.len() as u64 > MAKS {
+        return Err("extension-nya kegedean (di atas 64 MB), tidak dipasang.".into());
+    }
+    if buf.len() < 100 {
+        return Err("extension tidak ditemukan di Chrome Web Store. cek lagi link/ID-nya.".into());
+    }
+    Ok(buf)
+}
+
+fn crx_zip_offset(data: &[u8]) -> Result<usize, String> {
+    // CRX3: "Cr24" + versi u32le(3) + panjang header u32le + header protobuf,
+    // sesudah itu zip biasa. CRX2: versi 2 + panjang public key + panjang
+    // signature, lalu zip.
+    if data.len() > 16 && &data[0..4] == b"Cr24" {
+        let u32le = |i: usize| u32::from_le_bytes([data[i], data[i+1], data[i+2], data[i+3]]) as usize;
+        let offset = match u32le(4) {
+            3 => 12usize.checked_add(u32le(8)),
+            2 => 16usize.checked_add(u32le(8)).and_then(|v| v.checked_add(u32le(12))),
+            _ => None,
+        };
+        if let Some(off) = offset {
+            if off + 4 <= data.len() && &data[off..off+4] == b"PK\x03\x04" {
+                return Ok(off);
+            }
+        }
+    }
+    // Cadangan: cari awal zip pertama.
+    data.windows(4)
+        .position(|w| w == b"PK\x03\x04")
+        .ok_or_else(|| "file dari Google bukan extension yang valid.".to_string())
+}
+
+fn install_extension_blocking(app: &AppHandle, input: &str) -> Result<ExtensionInfo, String> {
+    let id = extract_extension_id(input).ok_or(
+        "link/ID tidak dikenali. tempel link Chrome Web Store atau ID extension (32 huruf).",
+    )?;
+    let dir = extensions_dir(app).ok_or("folder extensions tidak ketemu")?;
+    let data = download_crx(&id)?;
+    let offset = crx_zip_offset(&data)?;
+    let mut arsip = zip::ZipArchive::new(std::io::Cursor::new(&data[offset..]))
+        .map_err(|_| "isi extension tidak bisa dibaca (arsip rusak).".to_string())?;
+
+    let tmp = dir.join(format!(".tmp-{id}"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(|e| format!("gagal bikin folder sementara: {e}"))?;
+    let hasil = (|| -> Result<ExtensionInfo, String> {
+        const MAKS_TOTAL: u64 = 256 * 1024 * 1024;
+        let mut total: u64 = 0;
+        for i in 0..arsip.len() {
+            let mut file = arsip.by_index(i)
+                .map_err(|_| "isi extension tidak bisa dibaca (arsip rusak).".to_string())?;
+            // enclosed_name menolak path traversal (zip slip).
+            let Some(rel) = file.enclosed_name() else { continue };
+            let tujuan = tmp.join(rel);
+            if file.is_dir() {
+                let _ = std::fs::create_dir_all(&tujuan);
+                continue;
+            }
+            total += file.size();
+            if total > MAKS_TOTAL {
+                return Err("isi extension kegedean, tidak dipasang.".into());
+            }
+            if let Some(parent) = tujuan.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("gagal menulis file extension: {e}"))?;
+            }
+            let mut out = std::fs::File::create(&tujuan)
+                .map_err(|e| format!("gagal menulis file extension: {e}"))?;
+            std::io::copy(&mut file, &mut out)
+                .map_err(|e| format!("gagal menulis file extension: {e}"))?;
+        }
+        let manifest_teks = std::fs::read_to_string(tmp.join("manifest.json"))
+            .map_err(|_| "extension tidak valid: manifest.json tidak ada.".to_string())?;
+        let manifest: serde_json::Value = serde_json::from_str(&manifest_teks)
+            .map_err(|_| "extension tidak valid: manifest.json rusak.".to_string())?;
+        let mut name = id.clone();
+        if let Some(n) = manifest.get("name").and_then(|v| v.as_str()) {
+            if !n.starts_with("__MSG_") { name = n.to_string(); }
+        }
+        let version = manifest.get("version").and_then(|v| v.as_str())
+            .unwrap_or("").to_string();
+        // Ganti folder lama (update) dengan yang baru.
+        let tujuan_akhir = dir.join(&id);
+        let _ = std::fs::remove_dir_all(&tujuan_akhir);
+        std::fs::rename(&tmp, &tujuan_akhir)
+            .map_err(|e| format!("gagal memasang extension: {e}"))?;
+        Ok(ExtensionInfo { name, version, folder: id.clone() })
+    })();
+    if hasil.is_err() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+    hasil
+}
+
+#[tauri::command]
+async fn extensions_install(app: AppHandle, input: String) -> Result<ExtensionInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || install_extension_blocking(&app, &input))
+        .await
+        .map_err(|_| "proses pemasangan gagal, coba lagi.".to_string())?
 }
 
 #[tauri::command]
@@ -732,6 +881,7 @@ pub fn run() {
         settings_get,
         settings_set,
         extensions_list,
+        extensions_install,
         extensions_open_folder
     ]);
 

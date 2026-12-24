@@ -125,7 +125,7 @@
              autocomplete="off" spellcheck="false">
     </div>
     <button class="btn" id="star" title="bookmark halaman ini"></button>
-    <button class="btn" id="ext" title="extension chrome: buka folder + petunjuk"></button>
+    <button class="btn" id="ext" title="extension chrome: pasang dari chrome web store"></button>
     <button class="btn" id="palette" title="sesuaikan warna dan latar"></button>
     <button class="btn" id="theme" title="ganti tema terang/gelap"></button>
   </div>
@@ -304,6 +304,27 @@
       }
     } catch (e) {}
   }, 800);
+
+  // Jembatan install extension: panel di halaman awal menulis permintaan ke
+  // localStorage, strip ini (yang punya IPC) meneruskan ke Rust.
+  let extRequestTs = 0;
+  setInterval(() => {
+    try {
+      const req = JSON.parse(localStorage.getItem("arus-ext-request") || "null");
+      if (!req || !req.ts || req.ts === extRequestTs) return;
+      extRequestTs = req.ts;
+      invoke("extensions_install", { input: req.input })
+        .then(info => invoke("extensions_list").then(list => {
+          localStorage.setItem("arus-ext-list", JSON.stringify(list));
+          localStorage.setItem("arus-ext-result", JSON.stringify(
+            { ts: req.ts, ok: true, name: info.name, version: info.version, list }));
+        }))
+        .catch(err => {
+          localStorage.setItem("arus-ext-result", JSON.stringify(
+            { ts: req.ts, ok: false, error: String(err) }));
+        });
+    } catch (e) {}
+  }, 600);
 
   listen("arus-state", (e) => setTabs(e.payload));
   invoke("settings_get").then(s => applySettings(s, false));

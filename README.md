@@ -41,15 +41,18 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   sync, component update, dan fitur Translate/MediaRouter dimatikan,
   cache dibatasi, proses renderer dibatasi 4, heap JS dibatasi 512 MB.
   Kalau env itu sudah kamu set sendiri, Arus tidak menimpanya.
-- **Extension Chrome (Windows)** — tombol puzzle di toolbar membuka folder
-  `extensions` di folder data aplikasi plus panel petunjuk. Taruh folder
-  extension unpacked (`extensions/nama/manifest.json`), restart Arus,
-  extension aktif di semua tab. Chrome Web Store tidak bisa install satu
-  klik di WebView2: unduh `.crx`-nya, ekstrak (isinya zip), baru taruh.
-  Atau salin folder extension dari Chrome yang sudah terpasang
-  (`%LOCALAPPDATA%\Google\Chrome\User Data\Default\Extensions\<id>\<versi>`).
-  Hapus = hapus subfolder-nya lalu restart. Tidak semua extension jalan;
-  yang butuh API khusus Chrome (sinkronisasi akun, tab group) bisa gagal.
+- **Extension Chrome (Windows)** — klik tombol puzzle, tempel link Chrome
+  Web Store atau ID extension di panel, klik pasang: Arus mengunduh `.crx`
+  resmi dari Google (`clients2.google.com`) dan memasangnya ke folder
+  `extensions` di folder data aplikasi. Restart Arus, extension aktif di
+  semua tab. Pasang ulang = update (folder lama diganti). Cara manual tetap
+  bisa: taruh folder extension unpacked (`extensions/nama/manifest.json`)
+  atau salin dari Chrome yang sudah terpasang
+  (`%LOCALAPPDATA%\Google\Chrome\User Data\Default\Extensions\<id>\<versi>`),
+  lalu restart. Hapus = hapus subfolder-nya lalu restart. Tidak ada update
+  otomatis dan tidak semua extension jalan; yang butuh API khusus Chrome
+  (sinkronisasi akun, tab group) bisa gagal, dan extension berbayar/
+  terbatas wilayah/akun mungkin tidak bisa diunduh.
 - Shortcut: `Ctrl+T` tab baru · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
   `Alt+←/→` back/forward.
 

@@ -98,12 +98,12 @@
     font-size:13px; cursor:pointer; font-family:inherit;
   }
   .seg button.selected { background:var(--accent); color:#ffffff; font-weight:600; }
-  #backdrop-url {
+  #backdrop-url, #ext-input {
     width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
     outline:none; font-family:inherit;
   }
-  #backdrop-url:focus { border-color:var(--accent); }
+  #backdrop-url:focus, #ext-input:focus { border-color:var(--accent); }
   .btn-primary {
     padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
     background:var(--accent); color:#ffffff; font-size:13px; font-weight:600;
@@ -227,8 +227,13 @@
     </div>
 
     <h3>extension chrome</h3>
-    <p class="sub" style="margin-bottom:10px">khusus windows. taruh folder extension unpacked (yang ada manifest.json-nya) di folder extensions, lalu restart arus. tombol puzzle di toolbar membuka foldernya. dari chrome web store tidak bisa install satu klik, unduh .crx-nya lalu ekstrak dulu.</p>
-    <div id="ext-list" class="sub" style="margin-bottom:4px">belum ada extension terpasang.</div>
+    <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol puzzle di toolbar membuka foldernya), lalu restart.</p>
+    <input id="ext-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
+    <div class="row">
+      <button class="btn-primary" id="ext-install" type="button">pasang</button>
+      <span id="ext-status" class="sub" style="margin:0"></span>
+    </div>
+    <div id="ext-list" class="sub" style="margin:10px 0 4px">belum ada extension terpasang.</div>
 
     <h3>perkenalan</h3>
     <div class="row">
@@ -503,9 +508,10 @@
   }
 
   (function () {
-    var list = window.__ARUS_EXTENSIONS__ || [];
     var box = document.getElementById("ext-list");
-    if (box && list.length) {
+    function renderList(list) {
+      if (!box) return;
+      if (!list || !list.length) { box.textContent = "belum ada extension terpasang."; return; }
       box.textContent = "";
       list.forEach(function (e) {
         var row = document.createElement("div");
@@ -513,6 +519,56 @@
         box.appendChild(row);
       });
     }
+    var awal = window.__ARUS_EXTENSIONS__ || [];
+    try {
+      var tersimpan = JSON.parse(localStorage.getItem("arus-ext-list") || "null");
+      if (Array.isArray(tersimpan) && tersimpan.length >= awal.length) awal = tersimpan;
+    } catch (e) {}
+    renderList(awal);
+
+    // Panel ini di webview tab (tanpa IPC). Permintaan pasang ditulis ke
+    // localStorage, strip UI yang punya IPC meneruskannya ke Rust, hasilnya
+    // ditulis balik ke localStorage dan dipantau di sini.
+    var btn = document.getElementById("ext-install");
+    var input = document.getElementById("ext-input");
+    var status = document.getElementById("ext-status");
+    var menunggu = 0;
+    btn.onclick = function () {
+      var teks = input.value.trim();
+      if (!teks) { status.textContent = "tempel link atau id-nya dulu."; return; }
+      menunggu = Date.now();
+      try {
+        localStorage.removeItem("arus-ext-result");
+        localStorage.setItem("arus-ext-request", JSON.stringify({ ts: menunggu, input: teks }));
+      } catch (e) {}
+      btn.disabled = true;
+      status.textContent = "mengunduh dari chrome web store...";
+      setTimeout(function () {
+        if (menunggu && btn.disabled) {
+          btn.disabled = false;
+          status.textContent = "tidak ada jawaban, ini khusus arus windows ya.";
+          menunggu = 0;
+        }
+      }, 90000);
+    };
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") btn.click(); });
+    setInterval(function () {
+      if (!menunggu) return;
+      try {
+        var hasil = JSON.parse(localStorage.getItem("arus-ext-result") || "null");
+        if (!hasil || hasil.ts !== menunggu) return;
+        menunggu = 0;
+        btn.disabled = false;
+        if (hasil.ok) {
+          status.textContent = hasil.name + (hasil.version ? " v" + hasil.version : "") +
+            " terpasang. restart arus biar aktif.";
+          input.value = "";
+          if (Array.isArray(hasil.list)) renderList(hasil.list);
+        } else {
+          status.textContent = hasil.error || "gagal memasang extension.";
+        }
+      } catch (e) {}
+    }, 600);
   })();
 </script>
 </body>
