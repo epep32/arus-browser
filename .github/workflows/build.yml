@@ -88,8 +88,53 @@ jobs:
           name: arus-android-apk
           path: Arus-Browser.apk
 
+  android-capacitor:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: pasang android sdk (pakai sdk bawaan runner)
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: bikin ikon
+        run: python3 scripts/make_icon.py
+      - name: pasang capacitor + generate proyek android
+        working-directory: capacitor
+        run: |
+          npm ci
+          npx cap add android
+          npx cap sync android
+          node scripts/prepare-android.mjs
+      - name: build apk capacitor release
+        working-directory: capacitor/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: tanda tangani apk capacitor (kunci debug, biar bisa diinstal)
+        run: |
+          APK=$(find capacitor/android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          echo "apk ketemu: $APK"
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out Arus-Browser-Capacitor.apk aligned.apk
+          "$BT/apksigner" verify Arus-Browser-Capacitor.apk
+          ls -lh Arus-Browser-Capacitor.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arus-android-capacitor-apk
+          path: Arus-Browser-Capacitor.apk
+
   release:
-    needs: [windows-exe, android-apk]
+    needs: [windows-exe, android-apk, android-capacitor]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -115,9 +160,14 @@ jobs:
             - `Arus-Browser.exe` — Windows portable, tanpa instal.
               Keduanya butuh WebView2 Runtime (biasanya sudah ada di
               Windows 10/11; installer mengunduhnya otomatis kalau belum ada).
-            - `Arus-Browser.apk` — Android, build release semua arsitektur, bisa langsung
-              diinstal (aktifkan instal dari sumber tidak dikenal).
+            - `Arus-Browser.apk` — Android versi Tauri, build release semua arsitektur,
+              bisa langsung diinstal (aktifkan instal dari sumber tidak dikenal).
+            - `Arus-Browser-Capacitor.apk` — Android versi Capacitor (baru):
+              address bar asli di shell, multi-tab WebView native, bookmark,
+              custom tema/warna/latar. Bisa diinstal berdampingan dengan versi
+              Tauri karena id aplikasinya beda.
           files: |
             hasil/arus-windows-exe/Arus-Browser-Setup.exe
             hasil/arus-windows-exe/Arus-Browser.exe
             hasil/arus-android-apk/Arus-Browser.apk
+            hasil/arus-android-capacitor-apk/Arus-Browser-Capacitor.apk
