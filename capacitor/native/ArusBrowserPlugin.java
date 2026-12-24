@@ -14,6 +14,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -25,8 +26,12 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -45,9 +50,54 @@ public class ArusBrowserPlugin extends Plugin {
     private static final int FILE_CHOOSER_REQUEST = 4711;
 
     private final Map<String, WebView> tabs = new HashMap<>();
+    private final Set<String> privateTabIds = new HashSet<>();
     private String activeId = null;
     private int topInsetPx = 0;
     private ValueCallback<Uri[]> fileCallback = null;
+    // dibaca dari thread jaringan WebView, ditulis dari plugin method
+    private volatile boolean adblockEnabled = true;
+
+    /**
+     * Domain iklan/tracker yang request-nya diblokir di jaringan
+     * (shouldInterceptRequest). Hanya domain iklan/tracker murni —
+     * domain fungsional (google.com, youtube.com, facebook.com, dst)
+     * sengaja tidak masuk, jadi iklan yang nempel di domain situsnya
+     * sendiri (mis. iklan YouTube) memang tidak terblokir.
+     * Host cocok kalau sama persis atau subdomain dari domain ini.
+     */
+    private static final Set<String> BLOCKED_DOMAINS = new HashSet<>(Arrays.asList(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adnxs.com", "taboola.com", "outbrain.com", "criteo.com",
+            "amazon-adsystem.com", "connect.facebook.net",
+            "google-analytics.com", "googletagmanager.com", "hotjar.com",
+            "mixpanel.com", "segment.com", "segment.io", "amplitude.com",
+            "fullstory.com", "clarity.ms", "scorecardresearch.com",
+            "quantserve.com", "quantcount.com", "adsrvr.org",
+            "pubmatic.com", "rubiconproject.com", "openx.net",
+            "smartadserver.com", "sharethrough.com", "teads.tv",
+            "mgid.com", "revcontent.com", "adroll.com", "bidswitch.net",
+            "casalemedia.com", "lijit.com", "gumgum.com", "media.net",
+            "propellerads.com", "popads.net", "exoclick.com",
+            "adsterra.com", "onesignal.com", "appsflyer.com",
+            "adjust.com", "branch.io", "unityads.unity3d.com",
+            "applovin.com", "chartboost.com", "vungle.com", "inmobi.com",
+            "smaato.net", "flurry.com", "moatads.com", "doubleverify.com",
+            "adsafeprotected.com", "serving-sys.com", "demdex.net",
+            "omtrdc.net", "krxd.net", "bluekai.com", "mathtag.com",
+            "rlcdn.com", "everesttech.net", "ads.yahoo.com",
+            "advertising.com", "yieldmo.com", "33across.com",
+            "indexww.com", "triplelift.com", "sovrn.com", "conversantmedia.com",
+            "zedo.com", "adform.net", "criteo.net", "taboolasyndication.com"
+    ));
+
+    private static boolean isBlockedHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase();
+        for (String domain : BLOCKED_DOMAINS) {
+            if (h.equals(domain) || h.endsWith("." + domain)) return true;
+        }
+        return false;
+    }
 
     private FrameLayout root() {
         Activity a = getActivity();
@@ -77,7 +127,7 @@ public class ArusBrowserPlugin extends Plugin {
         notifyListeners("tabState", data);
     }
 
-    private WebView makeWebView(final String id) {
+    private WebView makeWebView(final String id, final boolean isPrivate) {
         WebView wv = new WebView(getContext());
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
@@ -91,9 +141,27 @@ public class ArusBrowserPlugin extends Plugin {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
+        // tab privat: cookie pihak ketiga dimatikan. Catatan jujur:
+        // cookie/storage WebView Android tetap berbagi antar tab (satu
+        // profil), jadi ini bukan profil terpisah kayak incognito Chrome.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, !isPrivate);
 
         wv.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view, WebResourceRequest request) {
+                // blokir iklan/tracker di jaringan: request ke domain
+                // daftar hitam dibalas kosong, halaman utamanya sendiri
+                // (main frame) tidak pernah diblokir.
+                if (adblockEnabled && !request.isForMainFrame()
+                        && isBlockedHost(request.getUrl().getHost())) {
+                    return new WebResourceResponse(
+                            "text/plain", "utf-8",
+                            new ByteArrayInputStream(new byte[0]));
+                }
+                return null;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
@@ -168,9 +236,12 @@ public class ArusBrowserPlugin extends Plugin {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog,
                                           boolean isUserGesture, Message resultMsg) {
-                // target=_blank / window.open -> tab baru beneran
+                // target=_blank / window.open -> tab baru beneran;
+                // tab anak mewarisi status privat tab induknya
                 String newId = UUID.randomUUID().toString();
-                WebView child = makeWebView(newId);
+                boolean childPrivate = privateTabIds.contains(id);
+                if (childPrivate) privateTabIds.add(newId);
+                WebView child = makeWebView(newId, childPrivate);
                 tabs.put(newId, child);
                 getActivity().runOnUiThread(() -> {
                     layout(child);
@@ -252,16 +323,30 @@ public class ArusBrowserPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setAdblock(PluginCall call) {
+        Boolean enabled = call.getBoolean("enabled", true);
+        adblockEnabled = enabled == null || enabled;
+        call.resolve();
+    }
+
+    @PluginMethod
     public void createTab(PluginCall call) {
         String id = call.getString("id");
         String url = call.getString("url", "about:blank");
+        Boolean priv = call.getBoolean("private", false);
+        final boolean isPrivate = priv != null && priv;
         if (id == null) { call.reject("id kosong"); return; }
         getActivity().runOnUiThread(() -> {
+            if (isPrivate) privateTabIds.add(id);
+            else privateTabIds.remove(id);
             WebView wv = tabs.get(id);
             if (wv == null) {
-                wv = makeWebView(id);
+                wv = makeWebView(id, isPrivate);
                 tabs.put(id, wv);
                 root().addView(wv);
+            } else {
+                CookieManager.getInstance()
+                        .setAcceptThirdPartyCookies(wv, !isPrivate);
             }
             if (url != null && !url.isEmpty() && !"about:blank".equals(url)) {
                 wv.loadUrl(url);
@@ -294,6 +379,7 @@ public class ArusBrowserPlugin extends Plugin {
     public void closeTab(PluginCall call) {
         String id = call.getString("id");
         getActivity().runOnUiThread(() -> {
+            privateTabIds.remove(id);
             WebView wv = tabs.remove(id);
             if (wv != null) {
                 root().removeView(wv);

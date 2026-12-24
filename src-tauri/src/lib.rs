@@ -42,10 +42,28 @@ struct Settings {
     /// melihat setup sekali.
     #[serde(default)]
     setup_done: bool,
+    /// Pemblokiran iklan/tracker level halaman (lihat AD_DOMAINS).
+    /// Berlaku buat tab yang dibuat setelah diubah.
+    #[serde(default = "default_true")]
+    adblock: bool,
+    /// Catat kunjungan tab non-privat ke history.json.
+    #[serde(default = "default_true")]
+    history_enabled: bool,
+    /// Pulihkan tab non-privat dari sesi sebelumnya saat Arus dibuka.
+    #[serde(default = "default_true")]
+    restore_session: bool,
+    /// DNS terenkripsi (DoH): "" (bawaan sistem) | "cloudflare" |
+    /// "google" | "quad9" | "adguard". Berlaku setelah restart.
+    #[serde(default)]
+    dns_provider: String,
 }
 
 fn default_theme() -> String {
     "dark".into()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_backdrop_type() -> String {
@@ -60,6 +78,10 @@ impl Default for Settings {
             backdrop_type: default_backdrop_type(),
             backdrop_value: String::new(),
             setup_done: false,
+            adblock: true,
+            history_enabled: true,
+            restore_session: true,
+            dns_provider: String::new(),
         }
     }
 }
@@ -86,6 +108,10 @@ fn sanitize_settings(mut s: Settings) -> Settings {
             s.backdrop_type = "theme".into();
             s.backdrop_value = String::new();
         }
+    }
+    match s.dns_provider.as_str() {
+        "" | "cloudflare" | "google" | "quad9" | "adguard" => {}
+        _ => s.dns_provider = String::new(),
     }
     s
 }
@@ -173,6 +199,421 @@ fn settings_set(app: AppHandle, settings: Settings) -> Settings {
     let s = sanitize_settings(settings);
     save_settings(&app, &s);
     s
+}
+
+/// Impor bookmark hasil ekspor Chrome (file .html): panel di start.html
+/// mem-parse <a href>, strip meneruskan daftarnya ke sini. Dedupe lawan
+/// bookmark yang sudah ada dan sesama daftar impor; cuma http/https.
+/// Balikan: jumlah yang beneran masuk.
+#[tauri::command]
+fn bookmark_import(app: AppHandle, items: Vec<Bookmark>) -> usize {
+    let _guard = FILE_LOCK.lock().unwrap();
+    let mut list = load_bookmarks(&app);
+    let mut masuk = 0usize;
+    for item in items.into_iter().take(5000) {
+        let url = item.url.trim().to_string();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            continue;
+        }
+        if list.iter().any(|b| b.url == url) {
+            continue;
+        }
+        let title = item.title.trim();
+        let title = if title.is_empty() {
+            url.trim_start_matches("https://")
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap_or("bookmark")
+                .trim_start_matches("www.")
+                .to_string()
+        } else {
+            title.chars().take(200).collect()
+        };
+        list.push(Bookmark { title, url });
+        masuk += 1;
+    }
+    if masuk > 0 {
+        save_bookmarks(&app, &list);
+    }
+    masuk
+}
+
+// ---------- riwayat & unduhan: JSON di app data dir ----------
+// Watchdog dan callback unduhan bisa nulis file yang sama barengan;
+// kunci ini bikin baca-ubah-tulisnya tidak saling timpa.
+
+static FILE_LOCK: Mutex<()> = Mutex::new(());
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct HistoryEntry {
+    url: String,
+    title: String,
+    ts: u64,
+}
+
+fn load_history(app: &AppHandle) -> Vec<HistoryEntry> {
+    data_file(app, "history.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_history(app: &AppHandle, list: &[HistoryEntry]) {
+    if let Some(p) = data_file(app, "history.json") {
+        if let Ok(s) = serde_json::to_string_pretty(list) {
+            let _ = std::fs::write(p, s);
+        }
+    }
+}
+
+/// Catat kunjungan http/https. Daftar terbaru di depan, dedupe berurutan
+/// (URL sama persis dengan entri teratas cuma memperbarui waktunya),
+/// maksimal 1000 entri. Tab privat tidak pernah sampai sini.
+#[cfg(desktop)]
+fn record_history(app: &AppHandle, url: &str) {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return;
+    }
+    if !load_settings(app).history_enabled {
+        return;
+    }
+    let _guard = FILE_LOCK.lock().unwrap();
+    let mut list = load_history(app);
+    if let Some(first) = list.first_mut() {
+        if first.url == url {
+            first.ts = unix_now();
+            save_history(app, &list);
+            return;
+        }
+    }
+    list.insert(
+        0,
+        HistoryEntry {
+            url: url.to_string(),
+            title: title_from_url(url),
+            ts: unix_now(),
+        },
+    );
+    list.truncate(1000);
+    save_history(app, &list);
+}
+
+#[tauri::command]
+fn history_list(app: AppHandle) -> Vec<HistoryEntry> {
+    load_history(&app)
+}
+
+#[tauri::command]
+fn history_clear(app: AppHandle) {
+    let _guard = FILE_LOCK.lock().unwrap();
+    save_history(&app, &[]);
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct DownloadEntry {
+    name: String,
+    url: String,
+    path: String,
+    /// "jalan" | "selesai" | "gagal"
+    status: String,
+    ts: u64,
+}
+
+fn load_downloads(app: &AppHandle) -> Vec<DownloadEntry> {
+    data_file(app, "downloads.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_downloads(app: &AppHandle, list: &[DownloadEntry]) {
+    if let Some(p) = data_file(app, "downloads.json") {
+        if let Ok(s) = serde_json::to_string_pretty(list) {
+            let _ = std::fs::write(p, s);
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn record_download(app: &AppHandle, entry: DownloadEntry) {
+    let _guard = FILE_LOCK.lock().unwrap();
+    let mut list = load_downloads(app);
+    list.insert(0, entry);
+    list.truncate(100);
+    save_downloads(app, &list);
+}
+
+/// Tandai unduhan selesai/gagal. Dicocokkan dari path tujuan (unik),
+/// cadangan dari URL yang statusnya masih jalan.
+#[cfg(desktop)]
+fn finish_download(app: &AppHandle, url: &str, path: Option<&std::path::Path>, success: bool) {
+    let _guard = FILE_LOCK.lock().unwrap();
+    let mut list = load_downloads(app);
+    let path_str = path.map(|p| p.to_string_lossy().to_string());
+    let mut ketemu = false;
+    for e in list.iter_mut() {
+        if e.status != "jalan" {
+            continue;
+        }
+        let cocok = match &path_str {
+            Some(p) => &e.path == p,
+            None => e.url == url,
+        };
+        if cocok {
+            e.status = if success { "selesai" } else { "gagal" }.into();
+            e.ts = unix_now();
+            ketemu = true;
+            break;
+        }
+    }
+    if !ketemu {
+        // Unduhan yang tidak sempat tercatat pas mulai (misal callback
+        // Requested ditolak engine): tetap catat hasil akhirnya.
+        let name = path
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "unduhan".into());
+        list.insert(
+            0,
+            DownloadEntry {
+                name,
+                url: url.to_string(),
+                path: path_str.unwrap_or_default(),
+                status: if success { "selesai" } else { "gagal" }.into(),
+                ts: unix_now(),
+            },
+        );
+        list.truncate(100);
+    }
+    save_downloads(app, &list);
+}
+
+#[tauri::command]
+fn downloads_list(app: AppHandle) -> Vec<DownloadEntry> {
+    load_downloads(&app)
+}
+
+#[tauri::command]
+fn downloads_open_folder(app: AppHandle) -> Result<String, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .map_err(|_| "folder unduhan tidak ketemu".to_string())?;
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&dir).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    Ok(dir.to_string_lossy().to_string())
+}
+
+// ---------- pemblokiran iklan/tracker (level halaman) ----------
+// Bukan pemblokir jaringan penuh: script ini disuntikkan ke tab eksternal
+// dan menolak fetch/XHR/beacon ke domain di daftar, membuang elemen
+// iframe/img/script/link dari domain itu, dan menyembunyikan wadah iklan
+// umum lewat CSS. Iklan yang disajikan dari domain situs itu sendiri
+// (misal iklan YouTube) tidak terblokir. Domain fungsional umum
+// (google.com, youtube.com, gstatic.com, googleapis.com) sengaja tidak
+// masuk daftar biar situs tidak rusak.
+
+#[cfg(desktop)]
+const AD_DOMAINS: &[&str] = &[
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "google-analytics.com",
+    "analytics.google.com",
+    "googletagmanager.com",
+    "adnxs.com",
+    "taboola.com",
+    "outbrain.com",
+    "criteo.com",
+    "criteo.net",
+    "amazon-adsystem.com",
+    "connect.facebook.net",
+    "hotjar.com",
+    "hotjar.io",
+    "mixpanel.com",
+    "segment.com",
+    "segment.io",
+    "amplitude.com",
+    "fullstory.com",
+    "clarity.ms",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "quantcount.com",
+    "adsrvr.org",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "openx.net",
+    "smartadserver.com",
+    "yieldmo.com",
+    "sharethrough.com",
+    "teads.tv",
+    "mgid.com",
+    "revcontent.com",
+    "adroll.com",
+    "bidswitch.net",
+    "casalemedia.com",
+    "lijit.com",
+    "33across.com",
+    "gumgum.com",
+    "indexexchange.com",
+    "media.net",
+    "propellerads.com",
+    "popads.net",
+    "exoclick.com",
+    "juicyads.com",
+    "adsterra.com",
+    "hilltopads.com",
+    "clickadu.com",
+    "pushground.com",
+    "onesignal.com",
+    "onesignalcdn.com",
+    "pushwoosh.com",
+    "moengage.com",
+    "clevertap.com",
+    "appsflyer.com",
+    "adjust.com",
+    "branch.io",
+    "kochava.com",
+    "singular.net",
+    "tapjoy.com",
+    "unityads.unity3d.com",
+    "applovin.com",
+    "chartboost.com",
+    "vungle.com",
+    "inmobi.com",
+    "smaato.net",
+    "mopub.com",
+    "flurry.com",
+    "settings.crashlytics.com",
+    "firebase-settings.crashlytics.com",
+    "adsafeprotected.com",
+    "moatads.com",
+    "doubleverify.com",
+    "serving-sys.com",
+    "adform.net",
+    "spotxchange.com",
+    "connatix.com",
+];
+
+#[cfg(desktop)]
+fn adblock_script() -> String {
+    let domains = serde_json::to_string(AD_DOMAINS).unwrap_or_else(|_| "[]".into());
+    // __ARUS_AD_DOMAINS__ diganti daftar JSON di atas.
+    r##"
+(function () {
+  if (window.__arusAdblock) return;
+  window.__arusAdblock = true;
+  var DOMAINS = __ARUS_AD_DOMAINS__;
+  function hostBlocked(host) {
+    if (!host) return false;
+    host = String(host).toLowerCase();
+    for (var i = 0; i < DOMAINS.length; i++) {
+      var d = DOMAINS[i];
+      if (host === d || host.slice(-(d.length + 1)) === "." + d) return true;
+    }
+    return false;
+  }
+  function urlBlocked(u) {
+    try {
+      var parsed = new URL(u, location.href);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+      return hostBlocked(parsed.hostname);
+    } catch (e) { return false; }
+  }
+  // fetch: jawab 204 kosong, situs mengira permintaan selesai.
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var u = typeof input === "string" ? input : (input && input.url);
+      if (u && urlBlocked(u)) {
+        return Promise.resolve(new Response(null, { status: 204, statusText: "diblokir arus" }));
+      }
+      return origFetch.apply(this, arguments);
+    };
+  }
+  // XMLHttpRequest: alihkan ke data kosong.
+  if (window.XMLHttpRequest) {
+    var origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      if (url && urlBlocked(url)) {
+        arguments[1] = "data:text/plain;base64,";
+      }
+      return origOpen.apply(this, arguments);
+    };
+  }
+  // sendBeacon: pura-pura terkirim.
+  if (navigator.sendBeacon) {
+    var origBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = function (url, data) {
+      if (url && urlBlocked(url)) return true;
+      return origBeacon(url, data);
+    };
+  }
+  // CSS: sembunyikan wadah iklan umum.
+  var css = [
+    "ins.adsbygoogle", ".adsbygoogle",
+    "div[id^='google_ads']", "iframe[id^='google_ads']",
+    "[class~='advertisement']", "[id~='advertisement']",
+    "[class*='ad-container']", "[id*='ad-container']",
+    "[class*='ads-container']", "[id*='ads-container']",
+    "[id^='taboola-']", ".taboola", "[id^='outbrain']", ".outbrain",
+    ".mgid", "[data-ad-slot]", "div[data-ad]"
+  ].join(",") + "{display:none !important}";
+  function pasangCss() {
+    if (!document.documentElement) return false;
+    var style = document.createElement("style");
+    style.textContent = css;
+    document.documentElement.appendChild(style);
+    return true;
+  }
+  if (!pasangCss()) document.addEventListener("DOMContentLoaded", pasangCss);
+  // Buang elemen dari domain terblokir, termasuk yang muncul belakangan.
+  var TAGS = { IFRAME: 1, IMG: 1, SCRIPT: 1, LINK: 1, EMBED: 1, OBJECT: 1, VIDEO: 1, SOURCE: 1 };
+  function periksa(el) {
+    if (!el || el.nodeType !== 1 || !TAGS[el.tagName]) return;
+    var u = el.getAttribute("src") || el.getAttribute("href") || el.getAttribute("data");
+    if (u && urlBlocked(u) && el.parentNode) el.parentNode.removeChild(el);
+  }
+  function pindai(root) {
+    if (!root || root.nodeType !== 1) return;
+    periksa(root);
+    if (root.querySelectorAll) {
+      var els = root.querySelectorAll("iframe,img,script,link,embed,object,video,source");
+      for (var i = 0; i < els.length; i++) periksa(els[i]);
+    }
+  }
+  function mulaiPantau() {
+    if (!document.documentElement) return;
+    pindai(document.documentElement);
+    new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        var m = mutations[i];
+        if (m.type === "attributes") { periksa(m.target); continue; }
+        for (var j = 0; j < m.addedNodes.length; j++) pindai(m.addedNodes[j]);
+      }
+    }).observe(document.documentElement, {
+      childList: true, subtree: true,
+      attributes: true, attributeFilter: ["src", "href", "data"]
+    });
+  }
+  if (document.documentElement) mulaiPantau();
+  else document.addEventListener("DOMContentLoaded", mulaiPantau);
+})();
+"##
+    .replace("__ARUS_AD_DOMAINS__", &domains)
 }
 
 // ---------- extension Chrome (Windows/WebView2) ----------
@@ -410,12 +851,25 @@ fn extensions_open_folder(app: AppHandle) -> Result<String, String> {
 
 // ---------- normalisasi alamat: URL atau kata kunci pencarian ----------
 
+/// Halaman internal arus:// yang dirender start.html di webview tab.
+fn is_internal_url(url: &str) -> bool {
+    matches!(
+        url,
+        "arus://home"
+            | "arus://customize"
+            | "arus://extensions"
+            | "arus://history"
+            | "arus://downloads"
+            | "arus://private"
+    )
+}
+
 fn normalize_input(input: &str) -> String {
     let teks = input.trim();
     if teks.is_empty() || teks == "arus://home" {
         return "arus://home".into();
     }
-    if teks == "arus://customize" || teks == "arus://extensions" {
+    if is_internal_url(teks) {
         return teks.into();
     }
     if teks.starts_with("http://") || teks.starts_with("https://") {
@@ -450,6 +904,10 @@ struct TabInfo {
     url: String,
     active: bool,
     sleeping: bool,
+    /// Tab privat/ember (incognito, berumur terbatas).
+    private: bool,
+    /// Sisa umur tab privat dalam detik; 0 buat tab biasa.
+    private_left_secs: u64,
 }
 
 #[cfg(desktop)]
@@ -459,6 +917,9 @@ struct Tab {
     title: String,
     sleeping: bool,
     last_active: std::time::Instant,
+    private: bool,
+    /// Kapan tab privat menutup sendiri; None buat tab biasa.
+    private_until: Option<std::time::Instant>,
 }
 
 #[cfg(desktop)]
@@ -484,6 +945,15 @@ fn snapshot(tabs: &Tabs) -> Vec<TabInfo> {
             url: t.url.clone(),
             active: t.id == tabs.active,
             sleeping: t.sleeping,
+            private: t.private,
+            private_left_secs: t
+                .private_until
+                .map(|until| {
+                    until
+                        .saturating_duration_since(std::time::Instant::now())
+                        .as_secs()
+                })
+                .unwrap_or(0),
         })
         .collect()
 }
@@ -504,11 +974,13 @@ fn tab_label(id: u64) -> String {
 
 #[cfg(desktop)]
 fn title_from_url(url: &str) -> String {
-    if url == "arus://extensions" {
-        return "extension".into();
-    }
-    if url == "arus://home" || url == "arus://customize" {
-        return "tab baru".into();
+    match url {
+        "arus://extensions" => return "extension".into(),
+        "arus://history" => return "riwayat".into(),
+        "arus://downloads" => return "unduhan".into(),
+        "arus://private" => return "tab privat".into(),
+        "arus://home" | "arus://customize" => return "tab baru".into(),
+        _ => {}
     }
     let host = url
         .trim_start_matches("https://")
@@ -524,6 +996,100 @@ fn title_from_url(url: &str) -> String {
     }
 }
 
+// ---------- session restore ----------
+// URL tab non-privat disimpan ke session.json tiap berubah. Tab privat
+// dan halaman pilihan durasi (arus://private) tidak pernah masuk sesi.
+
+#[cfg(desktop)]
+#[derive(Default, Serialize, Deserialize)]
+struct Session {
+    #[serde(default)]
+    urls: Vec<String>,
+    #[serde(default)]
+    active: usize,
+}
+
+#[cfg(desktop)]
+fn save_session(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let session = {
+        let tabs = state.tabs.lock().unwrap();
+        let mut urls = Vec::new();
+        let mut active = 0usize;
+        for t in tabs.list.iter() {
+            if t.private || t.url == "arus://private" {
+                continue;
+            }
+            if t.id == tabs.active {
+                active = urls.len();
+            }
+            urls.push(t.url.clone());
+        }
+        if urls.is_empty() {
+            return;
+        }
+        if active >= urls.len() {
+            active = urls.len() - 1;
+        }
+        Session { urls, active }
+    };
+    if let Some(p) = data_file(app, "session.json") {
+        if let Ok(text) = serde_json::to_string_pretty(&session) {
+            let _ = std::fs::write(p, text);
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn load_session(app: &AppHandle) -> Option<Session> {
+    let mut session: Session = data_file(app, "session.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())?;
+    session.urls.retain(|u| {
+        u != "arus://private"
+            && (is_internal_url(u) || u.starts_with("http://") || u.starts_with("https://"))
+    });
+    session.urls.truncate(50);
+    if session.urls.is_empty() {
+        return None;
+    }
+    if session.active >= session.urls.len() {
+        session.active = session.urls.len() - 1;
+    }
+    Some(session)
+}
+
+/// Nama file unduhan yang aman + unik di folder tujuan: kalau bentrok,
+/// ditambah " (1)", " (2)", dan seterusnya sebelum ekstensi.
+#[cfg(desktop)]
+fn unique_download_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let bersih: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if (c as u32) < 32 => '_',
+            c => c,
+        })
+        .collect();
+    let bersih = bersih.trim().trim_matches('.');
+    let bersih = if bersih.is_empty() { "unduhan" } else { bersih };
+    let kandidat = dir.join(bersih);
+    if !kandidat.exists() {
+        return kandidat;
+    }
+    let (stem, ext) = match bersih.rfind('.') {
+        Some(i) if i > 0 => (&bersih[..i], &bersih[i..]),
+        _ => (bersih, ""),
+    };
+    for n in 1..1000 {
+        let kandidat = dir.join(format!("{stem} ({n}){ext}"));
+        if !kandidat.exists() {
+            return kandidat;
+        }
+    }
+    dir.join(format!("{stem}-{}{ext}", unix_now()))
+}
+
 /// Bikin child webview buat satu tab di bawah strip UI.
 #[cfg(desktop)]
 fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
@@ -533,36 +1099,140 @@ fn spawn_tab_webview(app: &AppHandle, id: u64, url: &str) -> Result<(), String> 
     let scale = window.scale_factor().unwrap_or(1.0);
     let w = size.width as f64 / scale;
     let h = (size.height as f64 / scale - UI_HEIGHT).max(50.0);
-    let is_home = url == "arus://home" || url == "arus://customize" || url == "arus://extensions";
-    let target = if url == "arus://extensions" {
-        WebviewUrl::App("start.html?extensions=1".into())
-    } else if url == "arus://customize" {
-        WebviewUrl::App("start.html?customize=1".into())
-    } else if is_home {
-        WebviewUrl::App("start.html".into())
-    } else {
-        WebviewUrl::External(url.parse().map_err(|_| "url tidak valid".to_string())?)
+    // Tab privat/ember: webview incognito (WebView2 InPrivate).
+    let private = app
+        .try_state::<AppState>()
+        .map(|state| {
+            state
+                .tabs
+                .lock()
+                .unwrap()
+                .list
+                .iter()
+                .any(|t| t.id == id && t.private)
+        })
+        .unwrap_or(false);
+    let is_internal = is_internal_url(url);
+    let target = match url {
+        "arus://extensions" => WebviewUrl::App("start.html?extensions=1".into()),
+        "arus://customize" => WebviewUrl::App("start.html?customize=1".into()),
+        "arus://history" => WebviewUrl::App("start.html?history=1".into()),
+        "arus://downloads" => WebviewUrl::App("start.html?downloads=1".into()),
+        "arus://private" => WebviewUrl::App("start.html?private=1".into()),
+        "arus://home" => WebviewUrl::App("start.html".into()),
+        _ => WebviewUrl::External(url.parse().map_err(|_| "url tidak valid".to_string())?),
     };
     let mut builder = WebviewBuilder::new(tab_label(id), target);
-    // Extension Chrome unpacked dari folder extensions di app data.
-    // Semua webview harus konsisten, environment WebView2-nya sama.
-    if let Some(dir) = extensions_dir(app) {
+    if private {
+        builder = builder.incognito(true);
+    } else if let Some(dir) = extensions_dir(app) {
+        // Extension Chrome unpacked dari folder extensions di app data.
+        // Semua webview non-privat harus konsisten, environment
+        // WebView2-nya sama. Di tab privat extension sengaja mati,
+        // kayak mode incognito Chrome pada umumnya.
         builder = builder
             .browser_extensions_enabled(true)
             .extensions_path(dir);
     }
-    if is_home {
+    // Download manager: semua unduhan tab masuk folder Downloads user,
+    // nama unik kalau bentrok, dicatat ke downloads.json, dan strip UI
+    // dikabari lewat event buat toast selesai/gagal.
+    {
+        let app_dl = app.clone();
+        builder = builder.on_download(move |_webview, event| {
+            use tauri::webview::DownloadEvent;
+            use tauri::Emitter;
+            match event {
+                DownloadEvent::Requested { url, destination } => {
+                    let dir = match app_dl.path().download_dir() {
+                        Ok(d) => d,
+                        Err(_) => return false,
+                    };
+                    let _ = std::fs::create_dir_all(&dir);
+                    let nama_awal = destination
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .filter(|n| !n.trim().is_empty())
+                        .or_else(|| {
+                            url.path_segments()
+                                .and_then(|mut s| s.next_back())
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.to_string())
+                        })
+                        .unwrap_or_else(|| "unduhan".into());
+                    let tujuan = unique_download_path(&dir, &nama_awal);
+                    let name = tujuan
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| nama_awal.clone());
+                    record_download(
+                        &app_dl,
+                        DownloadEntry {
+                            name,
+                            url: url.to_string(),
+                            path: tujuan.to_string_lossy().to_string(),
+                            status: "jalan".into(),
+                            ts: unix_now(),
+                        },
+                    );
+                    *destination = tujuan;
+                    true
+                }
+                DownloadEvent::Finished { url, path, success } => {
+                    let name = path
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "unduhan".into());
+                    finish_download(&app_dl, &url.to_string(), path.as_deref(), success);
+                    let _ = app_dl.emit(
+                        "arus-download",
+                        serde_json::json!({
+                            "name": name,
+                            "status": if success { "selesai" } else { "gagal" },
+                        }),
+                    );
+                    true
+                }
+                // DownloadEvent #[non_exhaustive]: varian masa depan
+                // dibiarkan jalan.
+                _ => true,
+            }
+        });
+    }
+    if is_internal {
         // Halaman awal tidak punya akses IPC; pengaturan disuntikkan di sini,
         // perubahan dari panelnya lewat localStorage origin yang sama.
+        // Riwayat/unduhan cuma disuntikkan ke halamannya masing-masing.
         let json = serde_json::to_string(&sanitize_settings(load_settings(app)))
             .unwrap_or_else(|_| "{}".into())
             .replace("</", "<\\/");
-        let ext_json = serde_json::to_string(&list_extensions(app))
-            .unwrap_or_else(|_| "[]".into())
-            .replace("</", "<\\/");
-        builder = builder.initialization_script(format!(
-            "window.__ARUS_SETTINGS__ = {json}; window.__ARUS_EXTENSIONS__ = {ext_json};"
-        ));
+        let ext_json = if private {
+            "[]".to_string()
+        } else {
+            serde_json::to_string(&list_extensions(app))
+                .unwrap_or_else(|_| "[]".into())
+                .replace("</", "<\\/")
+        };
+        let mut script =
+            format!("window.__ARUS_SETTINGS__ = {json}; window.__ARUS_EXTENSIONS__ = {ext_json};");
+        if url == "arus://history" {
+            let history_json = serde_json::to_string(&load_history(app))
+                .unwrap_or_else(|_| "[]".into())
+                .replace("</", "<\\/");
+            script.push_str(&format!(" window.__ARUS_HISTORY__ = {history_json};"));
+        }
+        if url == "arus://downloads" {
+            let downloads_json = serde_json::to_string(&load_downloads(app))
+                .unwrap_or_else(|_| "[]".into())
+                .replace("</", "<\\/");
+            script.push_str(&format!(" window.__ARUS_DOWNLOADS__ = {downloads_json};"));
+        }
+        builder = builder.initialization_script(script);
+    } else if load_settings(app).adblock {
+        // Pemblokiran iklan/tracker level halaman; berlaku tab baru
+        // (tab yang sudah jalan mempertahankan script saat dibuat).
+        builder = builder.initialization_script(adblock_script());
     }
     window
         .add_child(
@@ -609,10 +1279,16 @@ fn current_snapshot(app: &AppHandle) -> Vec<TabInfo> {
     snapshot(&tabs)
 }
 
+/// Bikin tab baru dan jadikan aktif. Tab privat berumur `private_minutes`
+/// menit lalu menutup sendiri (watchdog), tidak masuk riwayat/sesi, dan
+/// tidak ditidurkan tab-sleeping.
 #[cfg(desktop)]
-#[tauri::command]
-async fn tab_new(app: AppHandle, input: Option<String>) -> Result<Vec<TabInfo>, String> {
-    let url = normalize_input(input.as_deref().unwrap_or(""));
+fn create_tab(
+    app: &AppHandle,
+    url: &str,
+    private: bool,
+    private_minutes: Option<u64>,
+) -> Result<u64, String> {
     let id = {
         let state = app.state::<AppState>();
         let mut tabs = state.tabs.lock().unwrap();
@@ -620,17 +1296,68 @@ async fn tab_new(app: AppHandle, input: Option<String>) -> Result<Vec<TabInfo>, 
         let id = tabs.next_id;
         tabs.list.push(Tab {
             id,
-            title: title_from_url(&url),
-            url: url.clone(),
+            title: title_from_url(url),
+            url: url.to_string(),
             sleeping: false,
             last_active: std::time::Instant::now(),
+            private,
+            private_until: private_minutes.map(|m| {
+                std::time::Instant::now() + std::time::Duration::from_secs(m * 60)
+            }),
         });
         tabs.active = id;
         id
     };
-    spawn_tab_webview(&app, id, &url)?;
-    layout_tabs(&app);
-    emit_state(&app);
+    spawn_tab_webview(app, id, url)?;
+    layout_tabs(app);
+    emit_state(app);
+    save_session(app);
+    Ok(id)
+}
+
+/// Tutup tab; kalau habis, buka tab awal baru biar jendela tidak kosong.
+#[cfg(desktop)]
+fn close_tab_internal(app: &AppHandle, id: u64) {
+    if let Some(wv) = app.get_webview(&tab_label(id)) {
+        let _ = wv.close();
+    }
+    let empty = {
+        let state = app.state::<AppState>();
+        let mut tabs = state.tabs.lock().unwrap();
+        tabs.list.retain(|t| t.id != id);
+        if tabs.active == id {
+            tabs.active = tabs.list.last().map(|t| t.id).unwrap_or(0);
+        }
+        tabs.list.is_empty()
+    };
+    if empty {
+        let _ = create_tab(app, "arus://home", false, None);
+        return;
+    }
+    layout_tabs(app);
+    emit_state(app);
+    save_session(app);
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn tab_new(app: AppHandle, input: Option<String>) -> Result<Vec<TabInfo>, String> {
+    let url = normalize_input(input.as_deref().unwrap_or(""));
+    create_tab(&app, &url, false, None)?;
+    record_history(&app, &url);
+    Ok(current_snapshot(&app))
+}
+
+/// Tab privat/ember: durasi pilihan 5/15/30/60 menit dari halaman
+/// arus://private. Di luar pilihan itu dianggap 15 menit.
+#[cfg(desktop)]
+#[tauri::command]
+async fn tab_new_private(app: AppHandle, minutes: u64) -> Result<Vec<TabInfo>, String> {
+    let minutes = match minutes {
+        5 | 15 | 30 | 60 => minutes,
+        _ => 15,
+    };
+    create_tab(&app, "arus://home", true, Some(minutes))?;
     Ok(current_snapshot(&app))
 }
 
@@ -659,29 +1386,14 @@ async fn tab_activate(app: AppHandle, id: u64) -> Result<Vec<TabInfo>, String> {
     }
     layout_tabs(&app);
     emit_state(&app);
+    save_session(&app);
     Ok(current_snapshot(&app))
 }
 
 #[cfg(desktop)]
 #[tauri::command]
 async fn tab_close(app: AppHandle, id: u64) -> Result<Vec<TabInfo>, String> {
-    if let Some(wv) = app.get_webview(&tab_label(id)) {
-        let _ = wv.close();
-    }
-    let empty = {
-        let state = app.state::<AppState>();
-        let mut tabs = state.tabs.lock().unwrap();
-        tabs.list.retain(|t| t.id != id);
-        if tabs.active == id {
-            tabs.active = tabs.list.last().map(|t| t.id).unwrap_or(0);
-        }
-        tabs.list.is_empty()
-    };
-    if empty {
-        return tab_new(app, None).await;
-    }
-    layout_tabs(&app);
-    emit_state(&app);
+    close_tab_internal(&app, id);
     Ok(current_snapshot(&app))
 }
 
@@ -689,21 +1401,23 @@ async fn tab_close(app: AppHandle, id: u64) -> Result<Vec<TabInfo>, String> {
 #[tauri::command]
 async fn tab_navigate(app: AppHandle, input: String) -> Result<Vec<TabInfo>, String> {
     let url = normalize_input(&input);
-    let id = {
+    let (id, private) = {
         let state = app.state::<AppState>();
         let mut tabs = state.tabs.lock().unwrap();
         let active = tabs.active;
+        let mut private = false;
         for t in tabs.list.iter_mut() {
             if t.id == active {
                 t.url = url.clone();
                 t.title = title_from_url(&url);
                 t.sleeping = false;
                 t.last_active = std::time::Instant::now();
+                private = t.private;
             }
         }
-        active
+        (active, private)
     };
-    if url == "arus://home" || url == "arus://customize" || url == "arus://extensions" {
+    if is_internal_url(&url) {
         if let Some(wv) = app.get_webview(&tab_label(id)) {
             let _ = wv.close();
         }
@@ -716,6 +1430,10 @@ async fn tab_navigate(app: AppHandle, input: String) -> Result<Vec<TabInfo>, Str
     }
     layout_tabs(&app);
     emit_state(&app);
+    save_session(&app);
+    if !private {
+        record_history(&app, &url);
+    }
     Ok(current_snapshot(&app))
 }
 
@@ -759,21 +1477,47 @@ fn start_watchdog(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(700));
         let mut changed = false;
+        let mut session_dirty = false;
         let mut to_sleep: Vec<u64> = Vec::new();
+        let mut expired: Vec<u64> = Vec::new();
+        let mut visited: Vec<String> = Vec::new();
+        let mut ada_privat = false;
         {
             let Some(state) = app.try_state::<AppState>() else { continue };
             let mut tabs = state.tabs.lock().unwrap();
             let active = tabs.active;
             for t in tabs.list.iter_mut() {
+                if t.private {
+                    ada_privat = true;
+                    if let Some(until) = t.private_until {
+                        if until <= std::time::Instant::now() {
+                            expired.push(t.id);
+                            continue;
+                        }
+                    }
+                }
                 if t.sleeping {
                     continue;
                 }
                 if let Some(wv) = app.get_webview(&tab_label(t.id)) {
                     if let Ok(current) = wv.url() {
                         let s = current.to_string();
-                        // Halaman awal lokal dilaporkan sebagai arus://home.
+                        // Halaman internal lokal dilaporkan sebagai
+                        // route arus://-nya, dibedakan dari query start.html.
                         let shown = if s.contains("start.html") {
-                            "arus://home".to_string()
+                            if s.contains("extensions=1") {
+                                "arus://extensions".to_string()
+                            } else if s.contains("customize=1") {
+                                "arus://customize".to_string()
+                            } else if s.contains("history=1") {
+                                "arus://history".to_string()
+                            } else if s.contains("downloads=1") {
+                                "arus://downloads".to_string()
+                            } else if s.contains("private=1") {
+                                "arus://private".to_string()
+                            } else {
+                                "arus://home".to_string()
+                            }
                         } else {
                             s
                         };
@@ -781,10 +1525,19 @@ fn start_watchdog(app: AppHandle) {
                             t.url = shown;
                             t.title = title_from_url(&t.url);
                             changed = true;
+                            if !t.private {
+                                session_dirty = true;
+                                visited.push(t.url.clone());
+                            }
                         }
                     }
                 }
-                if t.id != active && t.last_active.elapsed().as_secs() >= sleep_after_secs() {
+                // Tab privat tidak ditidurkan: umurnya terbatas dan
+                // webview incognito-nya harus tetap hidup sampai habis.
+                if !t.private
+                    && t.id != active
+                    && t.last_active.elapsed().as_secs() >= sleep_after_secs()
+                {
                     t.sleeping = true;
                     to_sleep.push(t.id);
                     changed = true;
@@ -796,7 +1549,20 @@ fn start_watchdog(app: AppHandle) {
                 let _ = wv.close(); // unload: RAM webview dibebaskan
             }
         }
-        if changed {
+        // Tab privat yang umurnya habis menutup sendiri.
+        for id in expired {
+            close_tab_internal(&app, id);
+            changed = true;
+        }
+        for url in visited {
+            record_history(&app, &url);
+        }
+        if session_dirty {
+            save_session(&app);
+        }
+        // Ada tab privat: kirim state tiap putaran biar hitung mundur
+        // mm:ss di tab strip jalan.
+        if changed || ada_privat {
             emit_state(&app);
         }
     });
@@ -807,6 +1573,11 @@ fn start_watchdog(app: AppHandle) {
 #[cfg(mobile)]
 #[tauri::command]
 async fn tab_new(_app: AppHandle, _input: Option<String>) -> Result<Vec<TabInfo>, String> {
+    Ok(vec![])
+}
+#[cfg(mobile)]
+#[tauri::command]
+async fn tab_new_private(_app: AppHandle, _minutes: u64) -> Result<Vec<TabInfo>, String> {
     Ok(vec![])
 }
 #[cfg(mobile)]
@@ -841,26 +1612,53 @@ fn tab_list(_app: AppHandle) -> Vec<TabInfo> {
 
 // ---------- argumen WebView2 hemat memori (Windows) ----------
 
+/// Template DoH dari settings.json, dibaca langsung dari file karena
+/// fungsi ini jalan sebelum ada AppHandle. Folder data Tauri di Windows:
+/// %APPDATA%\<identifier>\settings.json (identifier dari tauri.conf.json).
+#[cfg(target_os = "windows")]
+fn dns_template_from_settings_file() -> Option<&'static str> {
+    let appdata = std::env::var_os("APPDATA")?;
+    let path = std::path::PathBuf::from(appdata)
+        .join("id.epep32.arus")
+        .join("settings.json");
+    let text = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    match value.get("dns_provider").and_then(|v| v.as_str()) {
+        Some("cloudflare") => Some("https://cloudflare-dns.com/dns-query"),
+        Some("google") => Some("https://dns.google/dns-query"),
+        Some("quad9") => Some("https://dns.quad9.net/dns-query"),
+        Some("adguard") => Some("https://dns.adguard-dns.com/dns-query"),
+        _ => None,
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn apply_webview2_args() {
-    // Hanya set kalau user belum mengatur sendiri lewat env.
+    // Hanya set kalau user belum mengatur sendiri lewat env. Kalau env
+    // sudah diset user, jangan utak-atik sama sekali (termasuk DoH).
     if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
-        std::env::set_var(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            concat!(
-                "--disable-background-networking ",
-                "--disable-sync ",
-                "--disable-component-update ",
-                "--disable-domain-reliability ",
-                "--disable-features=Translate,MediaRouter,OptimizationHints,",
-                "AutofillServerCommunication,CertificateTransparencyComponentUpdater ",
-                "--no-first-run ",
-                "--disk-cache-size=67108864 ",
-                "--media-cache-size=33554432 ",
-                "--renderer-process-limit=4 ",
-                "--js-flags=--max-old-space-size=512"
-            ),
-        );
+        let mut args = concat!(
+            "--disable-background-networking ",
+            "--disable-sync ",
+            "--disable-component-update ",
+            "--disable-domain-reliability ",
+            "--disable-features=Translate,MediaRouter,OptimizationHints,",
+            "AutofillServerCommunication,CertificateTransparencyComponentUpdater ",
+            "--no-first-run ",
+            "--disk-cache-size=67108864 ",
+            "--media-cache-size=33554432 ",
+            "--renderer-process-limit=4 ",
+            "--js-flags=--max-old-space-size=512"
+        )
+        .to_string();
+        // DNS terenkripsi (DoH) pilihan user di panel sesuaikan.
+        // Berlaku sejak Arus dibuka, makanya ganti pilihan butuh restart.
+        if let Some(template) = dns_template_from_settings_file() {
+            args.push_str(&format!(
+                " --dns-over-https-mode=secure --dns-over-https-templates={template}"
+            ));
+        }
+        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args);
     }
 }
 
@@ -871,6 +1669,7 @@ pub fn run() {
 
     let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![
         tab_new,
+        tab_new_private,
         tab_activate,
         tab_close,
         tab_navigate,
@@ -881,13 +1680,18 @@ pub fn run() {
         bookmark_list,
         bookmark_add,
         bookmark_remove,
+        bookmark_import,
         theme_get,
         theme_set,
         settings_get,
         settings_set,
         extensions_list,
         extensions_install,
-        extensions_open_folder
+        extensions_open_folder,
+        history_list,
+        history_clear,
+        downloads_list,
+        downloads_open_folder
     ]);
 
     #[cfg(desktop)]
@@ -921,21 +1725,60 @@ pub fn run() {
                 LogicalSize::new(1280.0, UI_HEIGHT),
             )?;
             let handle = app.handle().clone();
-            // Tab pertama.
-            {
-                let state = handle.state::<AppState>();
-                let mut tabs = state.tabs.lock().unwrap();
-                tabs.next_id = 1;
-                tabs.active = 1;
-                tabs.list.push(Tab {
-                    id: 1,
-                    url: "arus://home".into(),
-                    title: "tab baru".into(),
-                    sleeping: false,
-                    last_active: std::time::Instant::now(),
-                });
-            }
-            spawn_tab_webview(&handle, 1, "arus://home")
+            // Session restore: pulihkan tab non-privat sesi sebelumnya.
+            // Cuma tab aktif yang webview-nya dibuat; sisanya tidur
+            // (sleeping) biar hemat RAM, dibangunkan pas diklik.
+            let restored = if load_settings(&handle).restore_session {
+                load_session(&handle)
+            } else {
+                None
+            };
+            let (first_id, first_url) = match restored {
+                Some(session) => {
+                    let state = handle.state::<AppState>();
+                    let mut tabs = state.tabs.lock().unwrap();
+                    let mut active_id = 1u64;
+                    let mut active_url = "arus://home".to_string();
+                    for (i, url) in session.urls.iter().enumerate() {
+                        let id = (i + 1) as u64;
+                        let is_active = i == session.active;
+                        if is_active {
+                            active_id = id;
+                            active_url = url.clone();
+                        }
+                        tabs.list.push(Tab {
+                            id,
+                            title: title_from_url(url),
+                            url: url.clone(),
+                            sleeping: !is_active,
+                            last_active: std::time::Instant::now(),
+                            private: false,
+                            private_until: None,
+                        });
+                    }
+                    tabs.next_id = session.urls.len() as u64;
+                    tabs.active = active_id;
+                    (active_id, active_url)
+                }
+                None => {
+                    // Tab pertama.
+                    let state = handle.state::<AppState>();
+                    let mut tabs = state.tabs.lock().unwrap();
+                    tabs.next_id = 1;
+                    tabs.active = 1;
+                    tabs.list.push(Tab {
+                        id: 1,
+                        url: "arus://home".into(),
+                        title: "tab baru".into(),
+                        sleeping: false,
+                        last_active: std::time::Instant::now(),
+                        private: false,
+                        private_until: None,
+                    });
+                    (1, "arus://home".to_string())
+                }
+            };
+            spawn_tab_webview(&handle, first_id, &first_url)
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             layout_tabs(&handle);
             // Resize jendela -> semua child webview ikut menyesuaikan.

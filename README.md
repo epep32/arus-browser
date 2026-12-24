@@ -31,9 +31,12 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   (tombol "jalankan setup lagi"). Penandanya `setup_done` di `settings.json`.
 - **Tema dark/light** — tombol matahari/bulan di toolbar, pilihan tersimpan permanen.
 - **Custom warna & latar** — tombol palet di toolbar (atau "sesuaikan arus"
-  di pojok kanan bawah halaman awal) membuka panel kustomisasi: warna aksen
-  dari swatch atau color picker bebas, latar halaman awal dari warna preset,
-  warna bebas, atau gambar dari URL. Semua tersimpan di `settings.json`.
+  di pojok kanan bawah halaman awal) membuka panel kustomisasi: 12 preset
+  tema (arus biru, tengah malam, hutan, senja, mawar, anggur, samudra,
+  pasir, mint, bara, grafit, salju) yang mengatur tema + aksen + latar
+  sekaligus, warna aksen dari swatch atau color picker bebas, latar
+  halaman awal dari warna preset, warna bebas, atau gambar dari URL.
+  Semua tersimpan di `settings.json`.
 - **Bookmark** — klik ☆ buat simpan halaman, ★ lagi buat hapus; bookmark tampil di
   bookmark bar dan tersimpan di `bookmarks.json` di folder data aplikasi, jadi
   nggak hilang pas browser ditutup.
@@ -57,7 +60,52 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   otomatis dan tidak semua extension jalan; yang butuh API khusus Chrome
   (sinkronisasi akun, tab group) bisa gagal, dan extension berbayar/
   terbatas wilayah/akun mungkin tidak bisa diunduh.
-- Shortcut: `Ctrl+T` tab baru · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
+- **Tab privat/ember (Windows)** — tombol api di toolbar atau
+  `Ctrl+Shift+N`, pilih umur 5/15/30/60 menit: tab incognito WebView2
+  dengan hitung mundur `mm:ss` di tab strip yang menutup sendiri pas
+  waktunya habis. Tidak masuk riwayat, session restore, atau bookmark
+  (bintang nonaktif), tidak ditidurkan tab-sleeping, dan extension mati
+  di dalamnya. Jujur: ini bukan anonim — situs tetap melihat IP kamu,
+  jaringan/ISP tetap tahu domain yang dihubungi, dan file yang diunduh
+  dari tab privat tetap tersimpan di folder Downloads.
+- **Blokir iklan & tracker (Windows, bawaan aktif)** — daftar 79 domain
+  iklan/tracker umum (doubleclick, googlesyndication, taboola, outbrain,
+  criteo, pixel facebook, hotjar, mixpanel, dan kawan-kawan) ditolak di
+  level halaman: fetch/XHR/beacon ke domain itu dijawab kosong, elemen
+  iframe/img/script dari domain itu dibuang, wadah iklan umum
+  disembunyikan. Toggle-nya di panel sesuaikan, berlaku buat tab baru.
+  Jujur: ini bukan pemblokir jaringan penuh — iklan YouTube dan iklan
+  yang disajikan dari domain situs itu sendiri tidak terblokir. Buat
+  blokir yang lebih keras, pasang extension adblocker dari Chrome Web
+  Store lewat tombol puzzle.
+- **Riwayat (Windows)** — kunjungan tab biasa dicatat ke `history.json`
+  (maksimal 1000, tab privat tidak pernah dicatat). Tombol riwayat di
+  toolbar atau `Ctrl+H` membuka `arus://history`: cari, klik buat buka
+  lagi, hapus semua, atau matikan pencatatannya. Toggle juga ada di
+  panel sesuaikan.
+- **Session restore (Windows, bawaan aktif)** — URL tab non-privat
+  disimpan ke `session.json`; pas Arus dibuka lagi tab-tabnya pulih,
+  cuma tab aktif yang dimuat dan sisanya tidur biar hemat RAM. Bisa
+  dimatikan di panel sesuaikan.
+- **Download manager (Windows)** — unduhan dari tab mana pun masuk
+  folder Downloads Windows dengan nama unik kalau bentrok, dicatat ke
+  `downloads.json` (jalan/selesai/gagal, maksimal 100), dan ada toast
+  kecil di strip pas selesai/gagal. Tombol unduhan di toolbar membuka
+  `arus://downloads` plus tombol buka folder unduhan.
+- **DNS terenkripsi / DoH (Windows)** — di panel sesuaikan pilih
+  Cloudflare, Google, Quad9, atau AdGuard; Arus menambahkan argumen
+  `--dns-over-https-mode=secure` + template penyedianya ke WebView2.
+  Berlaku setelah restart Arus. Kalau kamu sudah mengatur
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` sendiri, Arus tidak
+  mengutak-atiknya sama sekali (termasuk DoH ini tidak dipasang).
+- **Translate (Windows)** — tombol translate di toolbar menerjemahkan
+  halaman aktif ke Bahasa Indonesia lewat Google Translate
+  (`translate.google.com`), jadi URL halaman dikirim ke Google.
+- **Impor bookmark Chrome (Windows)** — di panel sesuaikan, pilih file
+  `.html` hasil *export bookmarks* Chrome; bookmark http/https yang
+  belum ada masuk ke bookmark bar (dedupe), jumlah terimpor ditampilkan.
+- Shortcut: `Ctrl+T` tab baru · `Ctrl+Shift+N` tab privat/ember ·
+  `Ctrl+H` riwayat · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
   `Alt+←/→` back/forward.
 
 Catatan Android: multi-webview belum didukung Tauri di mobile, jadi versi APK
@@ -135,8 +183,9 @@ npm run tauri android build --debug --apk
 
 - `src/index.html` — strip UI: tab bar, toolbar, bookmark bar, tema
 - `src/start.html` — halaman awal tiap tab baru
-- `src-tauri/src/lib.rs` — shell Rust: multi-tab webview, bookmark JSON,
-  tema, tab sleeping, argumen WebView2
+- `src-tauri/src/lib.rs` — shell Rust: multi-tab webview, tab privat/ember,
+  adblock level halaman, riwayat, session restore, download manager,
+  bookmark JSON + impor Chrome, tema, tab sleeping, argumen WebView2/DoH
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release
 
 ## Lisensi

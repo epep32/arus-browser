@@ -207,6 +207,119 @@
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   #toast.show { transform:translateX(-50%); }
+  /* ---------- tab privat ---------- */
+  .tab.private .fav { background:#7b1fa2; color:#fff; }
+  .tab .priv-badge {
+    flex:none; font-size:10.5px; font-weight:600; color:#ce93d8;
+    border:1px solid #7b1fa2; border-radius:999px; padding:1px 6px;
+  }
+  /* ---------- menu lainnya (titik tiga) ---------- */
+  #menu {
+    position:absolute; top:calc(100% + 4px); right:8px; z-index:35;
+    width:min(280px,88vw); background:var(--panel); color:var(--text);
+    border:1px solid var(--border); border-radius:14px;
+    box-shadow:0 6px 24px rgba(0,0,0,.35); padding:6px; display:none;
+  }
+  #menu.open { display:block; }
+  .menu-item {
+    display:flex; align-items:center; gap:12px; width:100%;
+    padding:11px 12px; border:none; background:none; color:var(--text);
+    font-size:14px; font-family:inherit; text-align:left; cursor:pointer;
+    border-radius:9px;
+  }
+  .menu-item:active { background:var(--hover); }
+  .menu-item svg { width:20px; height:20px; flex:none; color:var(--muted); }
+  .menu-item .hint { display:block; font-size:11.5px; color:var(--muted); margin-top:1px; }
+  /* ---------- overlay privat & riwayat ---------- */
+  .overlay {
+    position:fixed; inset:0; z-index:42; display:none;
+    background:rgba(0,0,0,.45); align-items:center; justify-content:center;
+    padding:20px;
+  }
+  .overlay.open { display:flex; }
+  .sheet {
+    background:var(--panel); color:var(--text); width:min(420px,100%);
+    max-height:88vh; overflow-y:auto; border-radius:18px; padding:22px;
+    border:1px solid var(--border); box-shadow:0 10px 36px rgba(0,0,0,.4);
+  }
+  .sheet h2 { font-size:19px; font-weight:500; margin-bottom:8px; }
+  .sheet p { font-size:13.5px; color:var(--muted); line-height:1.55; margin-bottom:14px; }
+  .sheet p b { color:var(--text); }
+  .durations { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .durations button {
+    padding:14px 0; border:1px solid var(--border); border-radius:12px;
+    background:none; color:var(--text); font-size:15px; font-weight:600;
+    font-family:inherit; cursor:pointer;
+  }
+  .durations button:active { background:var(--accent); color:#fff; }
+  .sheet .row { justify-content:flex-end; }
+  #history-overlay { align-items:stretch; justify-content:center; padding:0; }
+  #history-overlay .sheet {
+    width:min(560px,100%); max-height:none; border-radius:0; padding:18px;
+    display:flex; flex-direction:column;
+  }
+  .hist-head { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .hist-head h2 { flex:1; margin:0; }
+  #history-search {
+    width:100%; padding:11px 16px; border-radius:999px; font-size:14px;
+    border:1px solid var(--border); background:var(--surface);
+    color:var(--text); outline:none; font-family:inherit; margin-bottom:8px;
+  }
+  #history-list { flex:1; overflow-y:auto; }
+  .hist-item {
+    display:flex; align-items:center; gap:12px; width:100%;
+    padding:10px 8px; border:none; background:none; color:var(--text);
+    font-family:inherit; text-align:left; cursor:pointer; border-radius:10px;
+  }
+  .hist-item:active { background:var(--hover); }
+  .hist-item .fav {
+    flex:none; width:34px; height:34px; border-radius:50%;
+    background:var(--tile); color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; font-weight:600;
+  }
+  .hist-item .meta { flex:1; min-width:0; }
+  .hist-item .t { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hist-item .u { font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hist-item .when { flex:none; font-size:11.5px; color:var(--muted); }
+  .hist-empty { text-align:center; color:var(--muted); font-size:13.5px; padding:36px 16px; line-height:1.6; }
+  /* ---------- panel: preset, toggle, catatan ---------- */
+  .presets { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .preset {
+    display:flex; align-items:center; gap:9px; padding:9px 11px;
+    border:1px solid var(--border); border-radius:11px; background:none;
+    color:var(--text); font-size:12.5px; font-family:inherit;
+    cursor:pointer; text-align:left;
+  }
+  .preset.selected { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+  .preset .dot { flex:none; width:22px; height:22px; border-radius:50%;
+    border:1px solid var(--border); }
+  .toggle-row {
+    display:flex; align-items:center; gap:12px; margin-top:14px;
+    font-size:13.5px; cursor:pointer;
+  }
+  .toggle-row .lbl { flex:1; }
+  .toggle-row .hint { display:block; font-size:11.5px; color:var(--muted);
+    margin-top:2px; line-height:1.45; }
+  .toggle-row input { display:none; }
+  .toggle-row .switch {
+    flex:none; width:44px; height:25px; border-radius:999px;
+    background:var(--border); position:relative; transition:background .18s;
+  }
+  .toggle-row .switch::after {
+    content:""; position:absolute; top:3px; left:3px; width:19px; height:19px;
+    border-radius:50%; background:#fff; transition:left .18s;
+    box-shadow:0 1px 3px rgba(0,0,0,.35);
+  }
+  .toggle-row input:checked + .switch { background:var(--accent); }
+  .toggle-row input:checked + .switch::after { left:22px; }
+  .note {
+    margin-top:14px; padding:12px 14px; border:1px solid var(--border);
+    border-radius:12px; font-size:12.5px; color:var(--muted); line-height:1.55;
+  }
+  .note b { color:var(--text); }
+  .note code { font-size:12px; color:var(--text); }
+  #import-file { display:none; }
 </style>
 </head>
 <body>
@@ -222,10 +335,28 @@
         <input id="addr" type="text" placeholder="telusuri atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
       </div>
       <button class="tbtn" id="star" title="bookmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
-      <button class="tbtn" id="palette" title="sesuaikan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg></button>
+      <button class="tbtn" id="more" title="lainnya"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
     </div>
     <div id="progress"><div class="bar" id="progressbar"></div></div>
     <div id="bookmarks"></div>
+    <div id="menu">
+      <button class="menu-item" id="menu-private">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3-2 4.5-2 7a4 4 0 0 0 8 0c0-1.5-.5-2.5-1.5-4C15 7.5 13 6 12 3z"/><path d="M12 21a6 6 0 0 1-6-6c0-2 1-3.5 2-5"/></svg>
+        <span>tab privat (ember)<span class="hint">tutup sendiri setelah durasi habis</span></span>
+      </button>
+      <button class="menu-item" id="menu-history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
+        <span>riwayat</span>
+      </button>
+      <button class="menu-item" id="menu-translate">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h9M8.5 3v2c0 4-2.5 7.5-5 9.5M6 8.5c1.5 3 4.5 5.5 7.5 6.5"/><path d="m13 21 4.5-10L22 21M14.8 17h5.4"/></svg>
+        <span>terjemahkan halaman<span class="hint">ke bahasa indonesia, lewat google translate</span></span>
+      </button>
+      <button class="menu-item" id="menu-customize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg>
+        <span>sesuaikan arus</span>
+      </button>
+    </div>
   </div>
 
   <main id="home">
@@ -248,6 +379,8 @@
       <button data-theme="light">terang</button>
       <button data-theme="dark">gelap</button>
     </div>
+    <h3>preset tema</h3>
+    <div class="presets" id="presets"></div>
     <h3>warna aksen</h3>
     <div class="swatches" id="accent-swatches"></div>
     <div class="row">
@@ -269,11 +402,79 @@
       <button class="btn-primary" id="backdrop-apply">pakai gambar</button>
       <button class="btn-ghost" id="backdrop-remove">hapus gambar</button>
     </div>
+    <h3>privasi &amp; data</h3>
+    <label class="toggle-row">
+      <span class="lbl">blokir iklan &amp; tracker
+        <span class="hint">request ke domain iklan/tracker dikenal diblokir di jaringan. iklan yang nempel di domain situsnya sendiri (mis. youtube) tidak ikut terblokir.</span></span>
+      <input type="checkbox" id="toggle-adblock"><span class="switch"></span>
+    </label>
+    <label class="toggle-row">
+      <span class="lbl">catat riwayat
+        <span class="hint">kunjungan tab biasa disimpan lokal di hp ini. tab privat tidak pernah dicatat.</span></span>
+      <input type="checkbox" id="toggle-history"><span class="switch"></span>
+    </label>
+    <label class="toggle-row">
+      <span class="lbl">pulihkan sesi terakhir
+        <span class="hint">tab biasa dibuka lagi saat arus dimulai. tab privat tidak ikut.</span></span>
+      <input type="checkbox" id="toggle-restore"><span class="switch"></span>
+    </label>
+    <div class="row">
+      <button class="btn-ghost" id="open-history">buka riwayat</button>
+    </div>
+    <h3>bookmark</h3>
+    <div class="row">
+      <button class="btn-ghost" id="import-btn">impor dari file .html chrome</button>
+      <input type="file" id="import-file" accept=".html,.htm,text/html">
+    </div>
+    <div class="note">
+      <b>dns terenkripsi:</b> arus jalan di webview android, jadi dns-nya
+      ikut sistem dan tidak bisa diatur dari dalam aplikasi — tidak ada
+      toggle jujur buat itu di sini. yang bisa: aktifkan <b>dns pribadi</b>
+      di pengaturan hp (pengaturan → jaringan &amp; internet → dns pribadi),
+      lalu isi hostname penyedianya, mis. <code>one.one.one.one</code> atau
+      <code>dns.google</code>. itu berlaku buat semua aplikasi, termasuk arus.
+    </div>
     <h3>perkenalan</h3>
     <div class="row">
       <button class="btn-ghost" id="setup-again">jalankan setup lagi</button>
     </div>
   </aside>
+
+  <div class="overlay" id="private-overlay">
+    <div class="sheet">
+      <h2>tab privat (ember)</h2>
+      <p>tab ini <b>menutup sendiri</b> saat durasinya habis, tidak dicatat
+      di riwayat, tidak ikut dipulihkan, dan cookie pihak ketiganya dimatikan.</p>
+      <p>jujur-jujuran: cookie &amp; storage webview android berbagi antar tab,
+      jadi ini <b>bukan profil terpisah</b> kayak incognito chrome — login
+      yang sudah ada tetap kebawa. yang dijaga di sini: jejak lokalnya.</p>
+      <div class="durations" id="private-durations">
+        <button data-min="5">5 menit</button>
+        <button data-min="15">15 menit</button>
+        <button data-min="30">30 menit</button>
+        <button data-min="60">60 menit</button>
+      </div>
+      <div class="row">
+        <button class="btn-ghost" id="private-cancel">batal</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="history-overlay">
+    <div class="sheet">
+      <div class="hist-head">
+        <h2>riwayat</h2>
+        <button class="btn-ghost" id="history-clear">hapus semua</button>
+        <button class="tbtn" id="history-close" title="tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <input id="history-search" type="text" placeholder="cari riwayat" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label class="toggle-row" style="margin:4px 0 8px">
+        <span class="lbl">catat riwayat<span class="hint">tab privat tidak pernah dicatat</span></span>
+        <input type="checkbox" id="toggle-history-2"><span class="switch"></span>
+      </label>
+      <div id="history-list"></div>
+    </div>
+  </div>
 
   <section id="setup"><div class="card" id="setup-card"></div></section>
   <div id="toast"></div>
@@ -296,22 +497,45 @@
   /* ---------- pengaturan persisten ---------- */
   var SETTINGS_KEY = "arus-capacitor-settings";
   var BOOKMARKS_KEY = "arus-capacitor-bookmarks";
+  var HISTORY_KEY = "arus-capacitor-history";
+  var SESSION_KEY = "arus-capacitor-session";
   var settings = { theme: "dark", accent: "", backdropType: "theme",
-                   backdropValue: "", setupDone: false };
+                   backdropValue: "", setupDone: false,
+                   adblock: true, historyEnabled: true, restoreSession: true };
   try {
     var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
     for (var k in saved) settings[k] = saved[k];
   } catch (e) {}
   var bookmarks = [];
   try { bookmarks = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "[]"); } catch (e) {}
+  var historyItems = [];
+  try { historyItems = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (e) {}
+  if (!Array.isArray(historyItems)) historyItems = [];
 
   function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
   function saveBookmarks() { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); }
+  function saveHistory() { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems)); }
 
   var ACCENTS = ["#1a73e8", "#8ab4f8", "#188038", "#e37400",
                  "#d93025", "#9334e6", "#e8710a", "#12805c"];
   var BACKDROPS = ["#202124", "#ffffff", "#f0f4f9", "#e8f0fe", "#fef7e0",
                    "#e6f4ea", "#fce8e6", "#f3e8fd", "#263238", "#3e2723"];
+
+  /* 12 preset: tema + aksen + latar sekaligus; custom bebas tetap bisa */
+  var PRESETS = [
+    { name: "arus biru",    theme: "dark",  accent: "#8ab4f8", backdropType: "theme", backdropValue: "" },
+    { name: "tengah malam", theme: "dark",  accent: "#ce93d8", backdropType: "color", backdropValue: "#1a1025" },
+    { name: "hutan",        theme: "dark",  accent: "#81c995", backdropType: "color", backdropValue: "#0d2818" },
+    { name: "senja",        theme: "dark",  accent: "#f9ab78", backdropType: "color", backdropValue: "#2b1608" },
+    { name: "bara",         theme: "dark",  accent: "#f28b82", backdropType: "color", backdropValue: "#2a0e0e" },
+    { name: "samudra",      theme: "dark",  accent: "#4fc3f7", backdropType: "color", backdropValue: "#0a1a33" },
+    { name: "kopi",         theme: "dark",  accent: "#d7ccc8", backdropType: "color", backdropValue: "#3e2723" },
+    { name: "kertas",       theme: "light", accent: "#1a73e8", backdropType: "color", backdropValue: "#f0f4f9" },
+    { name: "mentari",      theme: "light", accent: "#e37400", backdropType: "color", backdropValue: "#fef7e0" },
+    { name: "daun",         theme: "light", accent: "#188038", backdropType: "color", backdropValue: "#e6f4ea" },
+    { name: "sakura",       theme: "light", accent: "#d81b60", backdropType: "color", backdropValue: "#fce4ec" },
+    { name: "lavender",     theme: "light", accent: "#9334e6", backdropType: "color", backdropValue: "#f3e8fd" }
+  ];
 
   function applySettings() {
     document.documentElement.dataset.theme = settings.theme;
@@ -335,6 +559,8 @@
       seg[i].classList.toggle("selected", seg[i].dataset.theme === settings.theme);
     }
     markSwatches();
+    markPresets();
+    syncToggles();
   }
 
   /* ---------- toast ---------- */
@@ -362,7 +588,8 @@
   }
 
   /* ---------- tab ---------- */
-  // tab: {id, url, title, home, sleeping, canGoBack, canGoForward, lastActive}
+  // tab: {id, url, title, home, sleeping, canGoBack, canGoForward,
+  //       lastActive, priv, expiresAt}
   var tabs = [];
   var activeId = null;
   var SLEEP_MS = 5 * 60 * 1000;
@@ -379,12 +606,20 @@
     return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
-  function createTab(url, activate) {
-    var tab = { id: newId(), url: url || "", title: url ? hostOf(url) : "tab baru",
-                home: !url, sleeping: false, canGoBack: false,
-                canGoForward: false, lastActive: Date.now() };
+  function nativeCreate(tab) {
+    return nativeCall("createTab",
+      { id: tab.id, url: tab.url, "private": !!tab.priv });
+  }
+
+  function createTab(url, activate, opts) {
+    opts = opts || {};
+    var tab = { id: newId(), url: url || "",
+                title: opts.title || (url ? hostOf(url) : "tab baru"),
+                home: !url, sleeping: !!opts.sleeping, canGoBack: false,
+                canGoForward: false, lastActive: Date.now(),
+                priv: !!opts.priv, expiresAt: opts.expiresAt || 0 };
     tabs.push(tab);
-    if (url) nativeCall("createTab", { id: tab.id, url: url });
+    if (url && !tab.sleeping) nativeCreate(tab);
     if (activate !== false) activateTab(tab.id);
     else renderTabs();
     return tab;
@@ -399,7 +634,7 @@
       nativeCall("hideAll");
     } else if (tab.sleeping) {
       tab.sleeping = false;
-      nativeCall("createTab", { id: tab.id, url: tab.url }).then(function () {
+      nativeCreate(tab).then(function () {
         nativeCall("activateTab", { id: tab.id });
       });
     } else {
@@ -433,7 +668,7 @@
       tab.sleeping = false;
       tab.url = url;
       tab.title = hostOf(url);
-      nativeCall("createTab", { id: tab.id, url: url }).then(function () {
+      nativeCreate(tab).then(function () {
         nativeCall("activateTab", { id: tab.id });
       });
       if (!Native) toast("qa: buka " + url);
@@ -443,6 +678,7 @@
       if (!Native) toast("qa: buka " + url);
     }
     tab.lastActive = Date.now();
+    recordHistory(tab);
     renderTabs();
     syncToolbar();
   }
@@ -458,11 +694,12 @@
     syncToolbar();
   }
 
-  /* tab tidur: webview tab nganggur dibuang, url disimpan */
+  /* tab tidur: webview tab nganggur dibuang, url disimpan.
+     tab privat tidak ditidurkan (umurnya pendek, biar tetap hidup). */
   setInterval(function () {
     var now = Date.now();
     tabs.forEach(function (tab) {
-      if (!tab.home && !tab.sleeping && tab.id !== activeId &&
+      if (!tab.home && !tab.sleeping && !tab.priv && tab.id !== activeId &&
           now - tab.lastActive > SLEEP_MS) {
         tab.sleeping = true;
         nativeCall("closeTab", { id: tab.id });
@@ -471,6 +708,82 @@
     });
   }, 30000);
 
+  /* ---------- riwayat lokal (tab privat tidak pernah dicatat) ---------- */
+  function recordHistory(tab) {
+    if (!tab || tab.priv || tab.home || !settings.historyEnabled) return;
+    if (!/^https?:\/\//i.test(tab.url || "")) return;
+    var title = tab.title || hostOf(tab.url);
+    if (historyItems.length && historyItems[0].url === tab.url) {
+      // kunjungan berurutan ke url sama: segarkan judul & waktunya saja
+      historyItems[0].title = title;
+      historyItems[0].time = Date.now();
+    } else {
+      historyItems.unshift({ url: tab.url, title: title, time: Date.now() });
+      if (historyItems.length > 500) historyItems.length = 500;
+    }
+    saveHistory();
+  }
+
+  /* ---------- sesi: simpan tab biasa, pulihkan saat mulai ---------- */
+  function saveSession() {
+    if (!settings.restoreSession) return;
+    var kept = tabs.filter(function (t) { return !t.priv; });
+    var activeIndex = 0;
+    kept.forEach(function (t, i) { if (t.id === activeId) activeIndex = i; });
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        tabs: kept.map(function (t) {
+          return { url: t.home ? "" : t.url, title: t.title };
+        }),
+        activeIndex: activeIndex
+      }));
+    } catch (e) {}
+  }
+
+  function restoreSession() {
+    if (!settings.restoreSession || !settings.setupDone) return false;
+    var data = null;
+    try { data = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
+    catch (e) {}
+    if (!data || !Array.isArray(data.tabs) || !data.tabs.length) return false;
+    var activeIndex = Math.min(
+      Math.max(0, data.activeIndex || 0), data.tabs.length - 1);
+    var activeTabId = null;
+    data.tabs.forEach(function (savedTab, i) {
+      var isActive = i === activeIndex;
+      // tab aktif langsung dimuat, sisanya tidur sampai dibuka
+      var tab = createTab(savedTab.url || "", false, {
+        title: savedTab.title || undefined,
+        sleeping: !isActive && !!savedTab.url
+      });
+      if (isActive) activeTabId = tab.id;
+    });
+    if (activeTabId) activateTab(activeTabId);
+    return true;
+  }
+
+  /* ---------- tab privat: hitung mundur & tutup sendiri ---------- */
+  function formatRemaining(ms) {
+    var total = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(total / 60), s = total % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  setInterval(function () {
+    var now = Date.now();
+    tabs.slice().forEach(function (tab) {
+      if (tab.priv && tab.expiresAt && now >= tab.expiresAt) {
+        closeTab(tab.id);
+        toast("tab privat ditutup, waktunya habis");
+      }
+    });
+    document.querySelectorAll(".priv-badge").forEach(function (el) {
+      var tab = tabById(el.dataset.id);
+      if (tab && tab.expiresAt) {
+        el.textContent = "privat · " + formatRemaining(tab.expiresAt - now);
+      }
+    });
+  }, 1000);
+
   /* ---------- render tab strip ---------- */
   function renderTabs() {
     var box = $("tabstrip");
@@ -478,7 +791,8 @@
     tabs.forEach(function (tab) {
       var el = document.createElement("div");
       el.className = "tab" + (tab.id === activeId ? " active" : "") +
-                     (tab.sleeping ? " sleeping" : "");
+                     (tab.sleeping ? " sleeping" : "") +
+                     (tab.priv ? " private" : "");
       var fav = document.createElement("span");
       fav.className = "fav";
       fav.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
@@ -491,6 +805,14 @@
       close.onclick = function (e) { e.stopPropagation(); closeTab(tab.id); };
       el.appendChild(fav);
       el.appendChild(title);
+      if (tab.priv) {
+        var badge = document.createElement("span");
+        badge.className = "priv-badge";
+        badge.dataset.id = tab.id;
+        badge.textContent = "privat · " +
+          formatRemaining(tab.expiresAt - Date.now());
+        el.appendChild(badge);
+      }
       el.appendChild(close);
       el.onclick = function () { if (tab.id !== activeId) activateTab(tab.id); };
       box.appendChild(el);
@@ -501,6 +823,7 @@
     plus.title = "tab baru";
     plus.onclick = function () { createTab(""); };
     box.appendChild(plus);
+    saveSession();
     updateInset();
   }
 
@@ -548,6 +871,10 @@
   });
   $("star").onclick = function () {
     var tab = activeTab();
+    if (tab && tab.priv) {
+      toast("bookmark dimatikan di tab privat");
+      return;
+    }
     if (!tab || tab.home || !tab.url) return;
     var idx = bookmarks.findIndex(function (b) { return b.url === tab.url; });
     if (idx >= 0) {
@@ -561,8 +888,138 @@
     renderBookmarks();
     syncToolbar();
   };
-  $("palette").onclick = function () { openPanel(true); };
   $("customize-btn").onclick = function () { openPanel(true); };
+
+  /* ---------- menu lainnya & overlay (webview native disembunyikan) ---------- */
+  function anyOverlayOpen() {
+    return $("panel").classList.contains("open") ||
+           $("menu").classList.contains("open") ||
+           $("private-overlay").classList.contains("open") ||
+           $("history-overlay").classList.contains("open") ||
+           $("setup").classList.contains("open");
+  }
+  function showNativeIfClear() {
+    if (anyOverlayOpen()) return;
+    var tab = activeTab();
+    if (tab && !tab.home && !tab.sleeping) {
+      nativeCall("activateTab", { id: tab.id });
+    }
+  }
+  function openMenu(open) {
+    $("menu").classList.toggle("open", open);
+    if (open) nativeCall("hideAll");
+    else showNativeIfClear();
+  }
+  $("more").onclick = function () {
+    openMenu(!$("menu").classList.contains("open"));
+  };
+  $("menu-customize").onclick = function () { openMenu(false); openPanel(true); };
+  $("menu-private").onclick = function () { openMenu(false); openPrivate(true); };
+  $("menu-history").onclick = function () { openMenu(false); openHistory(true); };
+  $("menu-translate").onclick = function () { openMenu(false); translateActive(); };
+
+  function openPrivate(open) {
+    $("private-overlay").classList.toggle("open", open);
+    if (open) nativeCall("hideAll");
+    else showNativeIfClear();
+  }
+  $("private-cancel").onclick = function () { openPrivate(false); };
+  $("private-overlay").addEventListener("click", function (e) {
+    if (e.target === $("private-overlay")) openPrivate(false);
+  });
+  $("private-durations").addEventListener("click", function (e) {
+    var min = e.target.dataset && e.target.dataset.min;
+    if (!min) return;
+    openPrivate(false);
+    createTab("", true, {
+      priv: true, expiresAt: Date.now() + Number(min) * 60 * 1000
+    });
+    toast("tab privat " + min + " menit, cookie pihak ketiga mati");
+  });
+
+  function translateActive() {
+    var tab = activeTab();
+    if (!tab || tab.home || !/^https?:\/\//i.test(tab.url || "")) {
+      toast("buka halaman dulu buat diterjemahkan");
+      return;
+    }
+    toast("diterjemahkan lewat google translate");
+    navigateActive("https://translate.google.com/translate?sl=auto&tl=id&u=" +
+                   encodeURIComponent(tab.url));
+  }
+
+  /* ---------- overlay riwayat ---------- */
+  function formatWhen(time) {
+    var d = new Date(time), now = new Date();
+    var hh = ("0" + d.getHours()).slice(-2);
+    var mm = ("0" + d.getMinutes()).slice(-2);
+    if (d.toDateString() === now.toDateString()) return hh + ":" + mm;
+    return d.getDate() + "/" + (d.getMonth() + 1) + " " + hh + ":" + mm;
+  }
+  function renderHistory() {
+    var query = $("history-search").value.trim().toLowerCase();
+    var box = $("history-list");
+    box.innerHTML = "";
+    var items = historyItems.filter(function (item) {
+      return !query ||
+        (item.title + " " + item.url).toLowerCase().indexOf(query) !== -1;
+    });
+    if (!items.length) {
+      var empty = document.createElement("div");
+      empty.className = "hist-empty";
+      empty.textContent = query
+        ? "tidak ada riwayat yang cocok."
+        : "riwayat masih kosong. kunjungan tab biasa bakal muncul di sini; tab privat tidak pernah dicatat.";
+      box.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      var el = document.createElement("button");
+      el.className = "hist-item";
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      fav.textContent = (hostOf(item.url) || "A").charAt(0).toUpperCase();
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      var t = document.createElement("div");
+      t.className = "t";
+      t.textContent = item.title || hostOf(item.url);
+      var u = document.createElement("div");
+      u.className = "u";
+      u.textContent = item.url;
+      meta.appendChild(t);
+      meta.appendChild(u);
+      var when = document.createElement("span");
+      when.className = "when";
+      when.textContent = formatWhen(item.time);
+      el.appendChild(fav);
+      el.appendChild(meta);
+      el.appendChild(when);
+      el.onclick = function () {
+        openHistory(false);
+        navigateActive(item.url);
+      };
+      box.appendChild(el);
+    });
+  }
+  function openHistory(open) {
+    $("history-overlay").classList.toggle("open", open);
+    if (open) {
+      nativeCall("hideAll");
+      renderHistory();
+    } else {
+      showNativeIfClear();
+    }
+  }
+  $("history-close").onclick = function () { openHistory(false); };
+  $("history-search").addEventListener("input", renderHistory);
+  $("history-clear").onclick = function () {
+    historyItems = [];
+    saveHistory();
+    renderHistory();
+    toast("riwayat dihapus");
+  };
+  $("open-history").onclick = function () { openPanel(false); openHistory(true); };
 
   /* ---------- bookmark bar ---------- */
   function renderBookmarks() {
@@ -618,14 +1075,9 @@
   /* ---------- panel kustomisasi ---------- */
   function openPanel(open) {
     $("panel").classList.toggle("open", open);
-    // webview native ada di atas shell; sembunyikan selama panel/setup terbuka
+    // webview native ada di atas shell; sembunyikan selama panel terbuka
     if (open) nativeCall("hideAll");
-    else {
-      var tab = activeTab();
-      if (tab && !tab.home && !tab.sleeping) {
-        nativeCall("activateTab", { id: tab.id });
-      }
-    }
+    else showNativeIfClear();
   }
   $("panel-close").onclick = function () { openPanel(false); };
 
@@ -692,6 +1144,128 @@
       saveSettings(); applySettings();
     }
   });
+  /* preset tema */
+  function buildPresets() {
+    var box = $("presets");
+    box.innerHTML = "";
+    PRESETS.forEach(function (preset) {
+      var b = document.createElement("button");
+      b.className = "preset";
+      b.dataset.name = preset.name;
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      var backdrop = preset.backdropType === "color"
+        ? preset.backdropValue
+        : (preset.theme === "dark" ? "#202124" : "#ffffff");
+      dot.style.background = "linear-gradient(135deg, " + preset.accent +
+                             " 50%, " + backdrop + " 50%)";
+      var label = document.createElement("span");
+      label.textContent = preset.name;
+      b.appendChild(dot);
+      b.appendChild(label);
+      b.onclick = function () {
+        settings.theme = preset.theme;
+        settings.accent = preset.accent;
+        settings.backdropType = preset.backdropType;
+        settings.backdropValue = preset.backdropValue;
+        saveSettings();
+        applySettings();
+        toast("preset " + preset.name + " dipakai");
+      };
+      box.appendChild(b);
+    });
+  }
+  function markPresets() {
+    var box = $("presets");
+    if (!box) return;
+    for (var i = 0; i < box.children.length; i++) {
+      var preset = PRESETS[i];
+      box.children[i].classList.toggle("selected",
+        !!preset &&
+        preset.theme === settings.theme &&
+        preset.accent.toLowerCase() === (settings.accent || "").toLowerCase() &&
+        preset.backdropType === settings.backdropType &&
+        preset.backdropValue.toLowerCase() ===
+          (settings.backdropValue || "").toLowerCase());
+    }
+  }
+  buildPresets();
+
+  /* toggle privasi & data */
+  function syncToggles() {
+    $("toggle-adblock").checked = !!settings.adblock;
+    $("toggle-history").checked = !!settings.historyEnabled;
+    $("toggle-history-2").checked = !!settings.historyEnabled;
+    $("toggle-restore").checked = !!settings.restoreSession;
+  }
+  $("toggle-adblock").onchange = function () {
+    settings.adblock = $("toggle-adblock").checked;
+    saveSettings();
+    nativeCall("setAdblock", { enabled: settings.adblock });
+    toast(settings.adblock
+      ? "blokir iklan & tracker nyala"
+      : "blokir iklan & tracker mati");
+  };
+  function setHistoryEnabled(enabled) {
+    settings.historyEnabled = enabled;
+    saveSettings();
+    syncToggles();
+    toast(enabled ? "pencatatan riwayat nyala" : "pencatatan riwayat mati");
+  }
+  $("toggle-history").onchange = function () {
+    setHistoryEnabled($("toggle-history").checked);
+  };
+  $("toggle-history-2").onchange = function () {
+    setHistoryEnabled($("toggle-history-2").checked);
+  };
+  $("toggle-restore").onchange = function () {
+    settings.restoreSession = $("toggle-restore").checked;
+    saveSettings();
+    if (settings.restoreSession) saveSession();
+    else localStorage.removeItem(SESSION_KEY);
+    toast(settings.restoreSession
+      ? "sesi terakhir bakal dipulihkan"
+      : "pemulihan sesi mati, sesi tersimpan dihapus");
+  };
+
+  /* impor bookmark dari file ekspor chrome (.html) */
+  $("import-btn").onclick = function () { $("import-file").click(); };
+  $("import-file").addEventListener("change", function () {
+    var file = $("import-file").files && $("import-file").files[0];
+    $("import-file").value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var doc = new DOMParser().parseFromString(
+        String(reader.result || ""), "text/html");
+      var seen = {};
+      bookmarks.forEach(function (b) { seen[b.url] = true; });
+      var added = 0, skipped = 0;
+      doc.querySelectorAll("a[href]").forEach(function (a) {
+        var url = a.getAttribute("href") || "";
+        if (!/^https?:\/\//i.test(url)) return;
+        if (seen[url]) { skipped++; return; }
+        seen[url] = true;
+        bookmarks.push({
+          title: (a.textContent || "").trim() || hostOf(url),
+          url: url
+        });
+        added++;
+      });
+      if (added) {
+        saveBookmarks();
+        renderBookmarks();
+        syncToolbar();
+      }
+      toast(added
+        ? added + " bookmark diimpor" +
+          (skipped ? ", " + skipped + " duplikat dilewati" : "")
+        : "tidak ada bookmark baru di file itu");
+    };
+    reader.onerror = function () { toast("file bookmark gagal dibaca"); };
+    reader.readAsText(file);
+  });
+
   $("setup-again").onclick = function () {
     openPanel(false);
     openSetup(true);
@@ -812,6 +1386,7 @@
       if (data.title) tab.title = data.title;
       tab.canGoBack = !!data.canGoBack;
       tab.canGoForward = !!data.canGoForward;
+      recordHistory(tab);
       if (tab.id === activeId) syncToolbar();
       renderTabs();
     });
@@ -825,10 +1400,14 @@
         data.progress >= 100 ? "0" : Math.max(8, data.progress) + "%";
     });
     Native.addListener("tabCreated", function (data) {
-      // window.open / target=_blank dari situs: webview-nya sudah dibuat native
+      // window.open / target=_blank dari situs: webview-nya sudah dibuat
+      // native; tab anak mewarisi status privat + sisa waktu tab aktif
+      var parent = activeTab();
       var tab = { id: data.id, url: "", title: "memuat…", home: false,
                   sleeping: false, canGoBack: false, canGoForward: false,
-                  lastActive: Date.now() };
+                  lastActive: Date.now(),
+                  priv: !!(parent && parent.priv),
+                  expiresAt: parent && parent.priv ? parent.expiresAt : 0 };
       tabs.push(tab);
       activateTab(tab.id);
     });
@@ -843,6 +1422,9 @@
   /* tombol back hp: mundur di tab dulu, baru keluar */
   if (CapApp && CapApp.addListener) {
     CapApp.addListener("backButton", function () {
+      if ($("menu").classList.contains("open")) { openMenu(false); return; }
+      if ($("private-overlay").classList.contains("open")) { openPrivate(false); return; }
+      if ($("history-overlay").classList.contains("open")) { openHistory(false); return; }
       if ($("panel").classList.contains("open")) { openPanel(false); return; }
       if ($("setup").classList.contains("open")) { closeSetup(true); return; }
       var tab = activeTab();
@@ -859,7 +1441,10 @@
   /* ---------- mulai ---------- */
   applySettings();
   renderBookmarks();
-  createTab("");
+  nativeCall("setAdblock", { enabled: !!settings.adblock });
+  // sesi cuma dipulihkan kalau setup pertama sudah selesai, biar
+  // pengguna baru tetap ketemu setup, bukan tab sisa.
+  if (!restoreSession()) createTab("");
   updateInset();
   if (!settings.setupDone) openSetup(false);
 })();

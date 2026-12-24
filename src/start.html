@@ -204,6 +204,97 @@
   #ext-popup-status { font-size:13px; color:var(--muted); }
   #ext-popup-list { font-size:13px; color:var(--muted); margin-top:12px; line-height:1.6; }
   #ext-open-folder { margin-top:14px; font-size:12.5px; padding:7px 14px; }
+  /* ---- preset tema + pengaturan panel ---- */
+  .preset-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .preset {
+    display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+    padding:10px; border-radius:10px; cursor:pointer; text-align:left;
+    border:2px solid var(--border); background:none; color:var(--text);
+    font-size:12px; font-family:inherit;
+  }
+  .preset:hover { background:var(--hover); }
+  .preset.selected { border-color:var(--accent); }
+  .preset .dots { display:flex; }
+  .preset .dot-color {
+    width:18px; height:18px; border-radius:50%;
+    border:1px solid var(--border);
+  }
+  .preset .dot-color + .dot-color { margin-left:-7px; }
+  .toggle-row {
+    display:flex; align-items:flex-start; gap:10px; margin-top:12px;
+    font-size:13px; cursor:pointer;
+  }
+  .toggle-row input { margin-top:2px; width:16px; height:16px; accent-color:var(--accent); flex:none; }
+  .toggle-row .sub { margin:2px 0 0; }
+  #dns-provider, #bookmark-import-file {
+    width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit;
+  }
+  /* ---- halaman internal: riwayat / unduhan / tab privat ---- */
+  .page-view {
+    position:fixed; inset:0; z-index:12; display:none; overflow-y:auto;
+    background:var(--bg); color:var(--text); text-align:left;
+    padding:48px 24px 40px;
+  }
+  .page-view.open { display:block; }
+  .page-inner { max-width:760px; margin:0 auto; }
+  .page-view h2 { font-size:28px; font-weight:500; margin-bottom:6px; }
+  .page-view .sub { font-size:13px; color:var(--muted); line-height:1.55; }
+  .page-tools { display:flex; gap:10px; align-items:center; margin:20px 0 8px; flex-wrap:wrap; }
+  .page-search {
+    flex:1; min-width:200px; padding:10px 16px; border-radius:999px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-size:14px; font-family:inherit;
+  }
+  .page-search:focus { border-color:var(--accent); }
+  .entry {
+    display:flex; align-items:center; gap:12px; width:100%;
+    padding:10px 12px; border:none; border-radius:10px; cursor:pointer;
+    background:none; color:var(--text); font-family:inherit; text-align:left;
+  }
+  .entry:hover { background:var(--hover); }
+  .entry .circle {
+    flex:none; width:36px; height:36px; border-radius:50%; background:var(--tile);
+    display:flex; align-items:center; justify-content:center;
+    font-size:15px; font-weight:500; color:var(--accent); text-transform:uppercase;
+  }
+  .entry .main { flex:1; min-width:0; }
+  .entry .name {
+    display:block; font-size:14px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .entry .detail {
+    display:block; font-size:12px; color:var(--muted); margin-top:2px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .entry .when { flex:none; font-size:12px; color:var(--muted); }
+  .badge {
+    flex:none; font-size:11px; font-weight:600; padding:3px 9px;
+    border-radius:999px; border:1px solid var(--border); color:var(--muted);
+  }
+  .badge.selesai { color:#188038; border-color:#188038; }
+  .badge.gagal { color:#d93025; border-color:#d93025; }
+  .badge.jalan { color:var(--accent); border-color:var(--accent); }
+  .page-empty { color:var(--muted); font-size:14px; padding:28px 12px; }
+  .duration-grid {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+    gap:12px; margin-top:24px;
+  }
+  .duration {
+    padding:22px 12px; border-radius:14px; cursor:pointer;
+    border:2px solid var(--border); background:var(--panel); color:var(--text);
+    font-family:inherit; text-align:center;
+  }
+  .duration:hover { border-color:#e37400; background:var(--hover); }
+  .duration .angka { display:block; font-size:34px; font-weight:500; color:#e37400; }
+  .duration .satuan { display:block; font-size:13px; color:var(--muted); margin-top:4px; }
+  .page-notes { list-style:none; margin-top:24px; }
+  .page-notes li {
+    font-size:13.5px; line-height:1.55; padding:10px 0;
+    border-top:1px solid var(--border); color:var(--muted);
+  }
+  .page-notes li b { color:var(--text); font-weight:600; }
 </style>
 </head>
 <body>
@@ -236,6 +327,10 @@
       <button type="button" data-theme-value="dark">gelap</button>
     </div>
 
+    <h3>preset tema</h3>
+    <p class="sub" style="margin-bottom:10px">satu klik mengatur tema, warna aksen, dan latar sekaligus. custom bebas di bawah tetap bisa.</p>
+    <div class="preset-grid" id="preset-grid"></div>
+
     <h3>warna aksen</h3>
     <div class="swatches" id="accent-swatches"></div>
     <div class="row">
@@ -259,6 +354,42 @@
     </div>
     <p class="sub" id="backdrop-status" style="margin:8px 0 0"></p>
 
+    <h3>privasi &amp; pemblokiran (windows)</h3>
+    <label class="toggle-row">
+      <input type="checkbox" id="toggle-adblock">
+      <span>blokir iklan &amp; tracker
+        <span class="sub" style="display:block">daftar domain iklan/tracker umum ditolak di level halaman. jujur: ini bukan pemblokir jaringan penuh, iklan youtube dan iklan dari domain situs itu sendiri tidak terblokir. berlaku buat tab baru.</span>
+      </span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="toggle-history">
+      <span>catat riwayat kunjungan
+        <span class="sub" style="display:block">tab privat tidak pernah dicatat. lihat dan hapus di tombol riwayat toolbar (ctrl+h).</span>
+      </span>
+    </label>
+    <label class="toggle-row">
+      <input type="checkbox" id="toggle-restore">
+      <span>pulihkan tab sesi sebelumnya
+        <span class="sub" style="display:block">tab non-privat dibuka lagi pas arus jalan; cuma tab aktif yang dimuat, sisanya tidur biar hemat ram.</span>
+      </span>
+    </label>
+
+    <h3>dns terenkripsi (doh)</h3>
+    <p class="sub" style="margin-bottom:10px">permintaan dns dienkripsi ke penyedia pilihan, jadi jaringan lokal tidak bisa ngintip domain yang kamu buka. berlaku setelah restart arus.</p>
+    <select id="dns-provider">
+      <option value="">bawaan sistem (tanpa doh khusus)</option>
+      <option value="cloudflare">cloudflare (1.1.1.1)</option>
+      <option value="google">google (8.8.8.8)</option>
+      <option value="quad9">quad9 (9.9.9.9)</option>
+      <option value="adguard">adguard (blokir iklan di dns)</option>
+    </select>
+    <p class="sub" id="dns-status" style="margin:8px 0 0"></p>
+
+    <h3>impor bookmark chrome</h3>
+    <p class="sub" style="margin-bottom:10px">di chrome: bookmark manager (ctrl+shift+o) → menu titik tiga → export bookmarks. pilih file .html hasil ekspornya di sini, bookmark yang belum ada akan masuk ke bookmark bar. khusus windows.</p>
+    <input type="file" id="bookmark-import-file" accept=".html,.htm,text/html">
+    <p class="sub" id="bookmark-import-status" style="margin:8px 0 0"></p>
+
     <h3>extension chrome</h3>
     <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol buka folder extensions di popup puzzle), lalu restart.</p>
     <input id="ext-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
@@ -273,6 +404,53 @@
       <button class="btn-ghost" id="setup-rerun" type="button">jalankan setup lagi</button>
     </div>
   </aside>
+
+  <section class="page-view" id="view-history" aria-label="riwayat kunjungan">
+    <div class="page-inner">
+      <h2>riwayat</h2>
+      <p class="sub">kunjungan tab biasa, terbaru di atas. tab privat/ember tidak pernah masuk sini. klik buat membuka lagi.</p>
+      <div class="page-tools">
+        <input class="page-search" id="history-search" type="text"
+               placeholder="cari riwayat" autocomplete="off" spellcheck="false">
+        <button class="btn-ghost" id="history-clear" type="button">hapus semua</button>
+      </div>
+      <label class="toggle-row">
+        <input type="checkbox" id="history-toggle">
+        <span>catat riwayat kunjungan</span>
+      </label>
+      <div id="history-list" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section class="page-view" id="view-downloads" aria-label="unduhan">
+    <div class="page-inner">
+      <h2>unduhan</h2>
+      <p class="sub">file masuk folder downloads windows kamu, nama unik kalau bentrok. daftar ini per saat halaman dibuka; buka lagi dari tombol unduhan di toolbar buat yang terbaru.</p>
+      <div class="page-tools">
+        <button class="btn-primary" id="downloads-open-folder" type="button">buka folder unduhan</button>
+      </div>
+      <div id="downloads-list" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section class="page-view" id="view-private" aria-label="tab privat ember">
+    <div class="page-inner">
+      <h2>tab privat/ember</h2>
+      <p class="sub">pilih umur tab-nya. habis waktunya, tab menutup sendiri kayak ember padam. sisa waktu kelihatan di tab strip.</p>
+      <div class="duration-grid" id="duration-grid">
+        <button class="duration" type="button" data-minutes="5"><span class="angka">5</span><span class="satuan">menit</span></button>
+        <button class="duration" type="button" data-minutes="15"><span class="angka">15</span><span class="satuan">menit</span></button>
+        <button class="duration" type="button" data-minutes="30"><span class="angka">30</span><span class="satuan">menit</span></button>
+        <button class="duration" type="button" data-minutes="60"><span class="angka">60</span><span class="satuan">menit</span></button>
+      </div>
+      <p class="sub" id="private-status" style="margin-top:14px"></p>
+      <ul class="page-notes">
+        <li><b>tidak disimpan:</b> riwayat, cookie/sesi login (incognito webview2), session restore, dan bookmark (bintang nonaktif). tab ini juga tidak ditidurkan tab-sleeping.</li>
+        <li><b>extension mati</b> di tab privat, kayak incognito chrome pada umumnya.</li>
+        <li><b>jujur soal batasnya:</b> ini bukan anonim. situs yang dibuka tetap melihat ip kamu, dan jaringan/isp tetap tahu domain yang dihubungi. file yang kamu unduh dari tab privat tetap tersimpan di folder downloads.</li>
+      </ul>
+    </div>
+  </section>
 
   <div id="ext-popup" role="dialog" aria-label="pasang extension chrome">
     <div id="ext-card">
@@ -360,7 +538,8 @@
   // Pengaturan: dari Rust (disuntikkan saat tab dibuat) atau localStorage
   // (origin sama dengan strip UI; strip yang menyimpan permanen ke
   // settings.json). Di Android, localStorage webview yang menyimpan.
-  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false };
+  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false,
+                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"" };
   try {
     const saved = localStorage.getItem("arus-settings");
     if (saved) settings = Object.assign(settings, JSON.parse(saved));
@@ -369,6 +548,21 @@
     settings = Object.assign(settings, window.__ARUS_SETTINGS__);
   }
 
+  // 12 preset tema: satu klik mengatur tema + aksen + latar sekaligus.
+  const PRESETS = [
+    { nama:"arus biru",    theme:"dark",  accent:"#8ab4f8", backdrop:"#202124" },
+    { nama:"tengah malam", theme:"dark",  accent:"#82aaff", backdrop:"#0b1026" },
+    { nama:"hutan",        theme:"dark",  accent:"#81c995", backdrop:"#10231a" },
+    { nama:"senja",        theme:"dark",  accent:"#ff9e64", backdrop:"#241423" },
+    { nama:"mawar",        theme:"light", accent:"#d01884", backdrop:"#fce8f1" },
+    { nama:"anggur",       theme:"dark",  accent:"#c58af9", backdrop:"#21102e" },
+    { nama:"samudra",      theme:"dark",  accent:"#4dd0e1", backdrop:"#062a3a" },
+    { nama:"pasir",        theme:"light", accent:"#b06000", backdrop:"#f7ead7" },
+    { nama:"mint",         theme:"light", accent:"#0f9d8f", backdrop:"#e0f5ee" },
+    { nama:"bara",         theme:"dark",  accent:"#ff7043", backdrop:"#26120c" },
+    { nama:"grafit",       theme:"dark",  accent:"#bdc1c6", backdrop:"#303134" },
+    { nama:"salju",        theme:"light", accent:"#1a73e8", backdrop:"#ffffff" }
+  ];
   const ACCENTS = ["#1a73e8","#188038","#d93025","#e37400","#9334e6","#d01884","#007b83","#5f6368"];
   const BACKDROPS = ["#ffffff","#f0f4f9","#e8f0fe","#e6f4ea","#fef7e0","#fce8e6","#202124","#35363a","#0b2a4a","#123524"];
   const $ = (id) => document.getElementById(id);
@@ -415,6 +609,21 @@
       b.classList.toggle("selected",
         settings.backdrop_type === "color" && b.dataset.value === settings.backdrop_value);
     });
+    document.querySelectorAll("#preset-grid .preset").forEach((b, i) => {
+      const p = PRESETS[i];
+      b.classList.toggle("selected", !!p
+        && settings.theme === p.theme
+        && settings.accent === p.accent
+        && settings.backdrop_type === "color"
+        && settings.backdrop_value === p.backdrop);
+    });
+    $("toggle-adblock").checked = settings.adblock !== false;
+    $("toggle-history").checked = settings.history_enabled !== false;
+    $("toggle-restore").checked = settings.restore_session !== false;
+    $("history-toggle").checked = settings.history_enabled !== false;
+    if ($("dns-provider").value !== (settings.dns_provider || "")) {
+      $("dns-provider").value = settings.dns_provider || "";
+    }
   }
 
   function save() {
@@ -451,6 +660,108 @@
   makeSwatches("setup-backdrop-swatches", BACKDROPS, c => {
     settings.backdrop_type = "color"; settings.backdrop_value = c; save();
   });
+
+  // Grid preset tema.
+  (function () {
+    const grid = $("preset-grid");
+    for (const p of PRESETS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "preset";
+      b.title = p.nama;
+      const dots = document.createElement("span");
+      dots.className = "dots";
+      for (const c of [p.accent, p.backdrop]) {
+        const d = document.createElement("span");
+        d.className = "dot-color";
+        d.style.background = c;
+        dots.appendChild(d);
+      }
+      b.appendChild(dots);
+      const label = document.createElement("span");
+      label.textContent = p.nama;
+      b.appendChild(label);
+      b.onclick = () => {
+        settings.theme = p.theme;
+        settings.accent = p.accent;
+        settings.backdrop_type = "color";
+        settings.backdrop_value = p.backdrop;
+        save();
+      };
+      grid.appendChild(b);
+    }
+  })();
+
+  // Toggle privasi/pemblokiran + DNS + impor bookmark. Semua tersimpan
+  // lewat save() yang sama; strip UI meneruskan ke settings.json.
+  $("toggle-adblock").addEventListener("change", e => { settings.adblock = e.target.checked; save(); });
+  $("toggle-history").addEventListener("change", e => { settings.history_enabled = e.target.checked; save(); });
+  $("toggle-restore").addEventListener("change", e => { settings.restore_session = e.target.checked; save(); });
+  $("dns-provider").addEventListener("change", e => {
+    settings.dns_provider = e.target.value;
+    save();
+    $("dns-status").textContent = settings.dns_provider
+      ? "dns terenkripsi " + settings.dns_provider + " dipilih. restart arus biar berlaku."
+      : "dns bawaan sistem dipilih. restart arus biar berlaku.";
+  });
+  (function () {
+    const input = $("bookmark-import-file");
+    const status = $("bookmark-import-status");
+    let menunggu = 0;
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      status.textContent = "membaca " + file.name + "...";
+      const reader = new FileReader();
+      reader.onerror = () => { status.textContent = "file tidak kebaca, coba lagi."; };
+      reader.onload = () => {
+        // Parse ekspor bookmark Chrome: semua <a href> http/https.
+        const doc = new DOMParser().parseFromString(String(reader.result || ""), "text/html");
+        const items = [];
+        const seen = new Set();
+        doc.querySelectorAll("a[href]").forEach(a => {
+          const url = a.getAttribute("href") || "";
+          if (!/^https?:\/\//i.test(url) || seen.has(url)) return;
+          seen.add(url);
+          items.push({ title: (a.textContent || "").trim(), url });
+        });
+        if (!items.length) {
+          status.textContent = "tidak ada bookmark http/https di file itu. pastikan file hasil export bookmarks chrome.";
+          return;
+        }
+        menunggu = Date.now();
+        try {
+          localStorage.removeItem("arus-bookmark-import-result");
+          localStorage.setItem("arus-bookmark-import",
+            JSON.stringify({ ts: menunggu, items: items.slice(0, 5000) }));
+        } catch (e) {
+          status.textContent = "daftar bookmark kegedean buat dijembatani, impor gagal.";
+          menunggu = 0;
+          return;
+        }
+        status.textContent = "mengimpor " + items.length + " bookmark...";
+        setTimeout(() => {
+          if (menunggu) {
+            menunggu = 0;
+            status.textContent = "tidak ada jawaban, impor bookmark ini khusus arus windows ya.";
+          }
+        }, 15000);
+      };
+      reader.readAsText(file);
+    });
+    setInterval(() => {
+      if (!menunggu) return;
+      try {
+        const hasil = JSON.parse(localStorage.getItem("arus-bookmark-import-result") || "null");
+        if (!hasil || hasil.ts !== menunggu) return;
+        menunggu = 0;
+        status.textContent = hasil.ok
+          ? hasil.count + " bookmark terimpor ke bookmark bar."
+          : "impor gagal: " + (hasil.error || "tidak diketahui");
+        input.value = "";
+      } catch (e) {}
+    }, 500);
+  })();
 
   document.querySelectorAll("#theme-seg button, #setup-theme-choices .theme-choice").forEach(b => {
     b.onclick = () => { settings.theme = b.dataset.themeValue; save(); };
@@ -620,11 +931,163 @@
     settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
   };
 
+  // ---- halaman internal: riwayat / unduhan / tab privat ----
+  // Data disuntikkan Rust saat tab dibuat (__ARUS_HISTORY__ /
+  // __ARUS_DOWNLOADS__); aksi yang butuh IPC lewat jembatan localStorage
+  // ke strip UI, pola yang sama kayak extension.
+  const pageParams = new URLSearchParams(location.search);
+  const isPageView = pageParams.get("history") === "1"
+    || pageParams.get("downloads") === "1"
+    || pageParams.get("private") === "1";
+  function formatWaktu(ts) {
+    if (!ts) return "";
+    try {
+      return new Date(ts * 1000).toLocaleString("id-ID", {
+        day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"
+      });
+    } catch (e) { return ""; }
+  }
+  function hostOf(url) {
+    return String(url || "").replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+  }
+  (function () {
+    if (pageParams.get("history") !== "1") return;
+    $("view-history").classList.add("open");
+    let entries = Array.isArray(window.__ARUS_HISTORY__) ? window.__ARUS_HISTORY__.slice() : [];
+    const list = $("history-list");
+    function render() {
+      const q = $("history-search").value.trim().toLowerCase();
+      list.innerHTML = "";
+      const tampil = entries.filter(e =>
+        !q || (e.title || "").toLowerCase().includes(q) || (e.url || "").toLowerCase().includes(q));
+      if (!tampil.length) {
+        const kosong = document.createElement("p");
+        kosong.className = "page-empty";
+        kosong.textContent = entries.length
+          ? "tidak ada riwayat yang cocok dengan pencarian."
+          : "belum ada riwayat. kunjungan tab biasa akan muncul di sini.";
+        list.appendChild(kosong);
+        return;
+      }
+      for (const e of tampil) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "entry";
+        row.title = e.url;
+        const circle = document.createElement("span");
+        circle.className = "circle";
+        circle.textContent = (hostOf(e.url)[0] || "a");
+        row.appendChild(circle);
+        const main = document.createElement("span");
+        main.className = "main";
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = e.title || hostOf(e.url);
+        const detail = document.createElement("span");
+        detail.className = "detail";
+        detail.textContent = e.url;
+        main.appendChild(name);
+        main.appendChild(detail);
+        row.appendChild(main);
+        const when = document.createElement("span");
+        when.className = "when";
+        when.textContent = formatWaktu(e.ts);
+        row.appendChild(when);
+        row.onclick = () => {
+          try {
+            localStorage.setItem("arus-navigate-request",
+              JSON.stringify({ ts: Date.now(), input: e.url }));
+          } catch (err) {}
+        };
+        list.appendChild(row);
+      }
+    }
+    $("history-search").addEventListener("input", render);
+    $("history-clear").onclick = () => {
+      if (!entries.length) return;
+      if (!confirm("hapus semua riwayat kunjungan?")) return;
+      entries = [];
+      render();
+      try {
+        localStorage.setItem("arus-history-clear", JSON.stringify({ ts: Date.now() }));
+      } catch (e) {}
+    };
+    $("history-toggle").addEventListener("change", e => {
+      settings.history_enabled = e.target.checked;
+      save();
+    });
+    render();
+    setTimeout(() => $("history-search").focus(), 50);
+  })();
+  (function () {
+    if (pageParams.get("downloads") !== "1") return;
+    $("view-downloads").classList.add("open");
+    const entries = Array.isArray(window.__ARUS_DOWNLOADS__) ? window.__ARUS_DOWNLOADS__ : [];
+    const list = $("downloads-list");
+    if (!entries.length) {
+      const kosong = document.createElement("p");
+      kosong.className = "page-empty";
+      kosong.textContent = "belum ada unduhan. file yang kamu unduh dari tab mana pun akan tercatat di sini.";
+      list.appendChild(kosong);
+    }
+    for (const e of entries) {
+      const row = document.createElement("div");
+      row.className = "entry";
+      row.style.cursor = "default";
+      const circle = document.createElement("span");
+      circle.className = "circle";
+      circle.textContent = (e.name || "u")[0];
+      row.appendChild(circle);
+      const main = document.createElement("span");
+      main.className = "main";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = e.name || "unduhan";
+      const detail = document.createElement("span");
+      detail.className = "detail";
+      detail.textContent = (e.path || e.url || "") + (e.ts ? " · " + formatWaktu(e.ts) : "");
+      detail.title = e.url || "";
+      main.appendChild(name);
+      main.appendChild(detail);
+      row.appendChild(main);
+      const badge = document.createElement("span");
+      badge.className = "badge " + (e.status || "");
+      badge.textContent = e.status || "";
+      row.appendChild(badge);
+      list.appendChild(row);
+    }
+    $("downloads-open-folder").onclick = () => {
+      try { localStorage.setItem("arus-downloads-open-folder", String(Date.now())); } catch (e) {}
+    };
+  })();
+  (function () {
+    if (pageParams.get("private") !== "1") return;
+    $("view-private").classList.add("open");
+    document.querySelectorAll("#duration-grid .duration").forEach(b => {
+      b.onclick = () => {
+        const minutes = Number(b.dataset.minutes) || 15;
+        try {
+          localStorage.setItem("arus-private-request",
+            JSON.stringify({ ts: Date.now(), minutes }));
+        } catch (e) {}
+        $("private-status").textContent =
+          "membuka tab privat " + minutes + " menit...";
+        setTimeout(() => {
+          $("private-status").textContent =
+            "tidak ada jawaban, tab privat ini khusus arus windows ya.";
+        }, 6000);
+      };
+    });
+  })();
+
   apply();
   const params = new URLSearchParams(location.search);
-  if (params.get("extensions") !== "1" && (!settings.setup_done || params.get("setup") === "1")) {
+  // Setup tidak boleh menutupi halaman internal (extension/riwayat/
+  // unduhan/tab privat); dia muncul lagi pas halaman awal dibuka.
+  if (!isPageView && params.get("extensions") !== "1" && (!settings.setup_done || params.get("setup") === "1")) {
     openSetup(Number(params.get("step")) || 0);
-  } else if (window.matchMedia && matchMedia("(pointer:fine)").matches) {
+  } else if (!isPageView && params.get("extensions") !== "1"
+      && window.matchMedia && matchMedia("(pointer:fine)").matches) {
     // Fokus otomatis cuma di perangkat pointer halus (desktop); di HP jangan
     // sampai keyboard langsung nongol pas halaman awal dibuka.
     $("q").focus();

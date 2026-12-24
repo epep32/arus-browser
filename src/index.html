@@ -68,6 +68,12 @@
   .tab .title { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .tab.sleeping .title { opacity:.6; font-style:italic; }
   .tab .zzz { flex:none; color:var(--muted); }
+  /* Tab privat/ember: favicon oranye + sisa waktu mm:ss. */
+  .tab.private .favicon { background:#e37400; color:#ffffff; }
+  .tab .countdown {
+    flex:none; font-size:11px; color:#f9ab00;
+    font-variant-numeric:tabular-nums;
+  }
   .tab .close {
     flex:none; border:none; background:none; color:inherit; cursor:pointer;
     width:20px; height:20px; border-radius:50%; font-size:14px; line-height:1;
@@ -107,6 +113,17 @@
   }
   #addr::placeholder { color:var(--muted); }
   #star.saved { color:#f9ab00; }
+  #star.disabled { opacity:.35; }
+  /* Toast kecil di pojok strip (unduhan selesai/gagal, penolakan). */
+  #toast {
+    position:fixed; right:12px; bottom:36px; z-index:30;
+    max-width:min(420px,90vw); padding:9px 14px; border-radius:8px;
+    background:#202124; color:#e8eaed; border:1px solid var(--border);
+    font-size:12.5px; box-shadow:0 4px 16px rgba(0,0,0,.35);
+    opacity:0; pointer-events:none; transition:opacity .18s ease;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #toast.show { opacity:1; }
   /* ---- bookmark bar ---- */
   #bookmarks {
     display:flex; align-items:center; gap:2px; padding:2px 10px 4px;
@@ -151,17 +168,23 @@
              autocomplete="off" spellcheck="false">
     </div>
     <button class="btn" id="star" title="bookmark halaman ini"></button>
+    <button class="btn" id="private" title="tab privat/ember: pilih umur 5-60 menit, menutup sendiri (ctrl+shift+n)"></button>
+    <button class="btn" id="history" title="riwayat kunjungan (ctrl+h)"></button>
+    <button class="btn" id="downloads" title="unduhan"></button>
+    <button class="btn" id="translate" title="terjemahkan halaman ini ke bahasa indonesia lewat google translate"></button>
     <button class="btn" id="ext" title="extension chrome: pasang dari chrome web store"></button>
-    <button class="btn" id="palette" title="sesuaikan warna dan latar"></button>
+    <button class="btn" id="palette" title="sesuaikan warna, latar, privasi, dns"></button>
     <button class="btn" id="theme" title="ganti tema terang/gelap"></button>
   </div>
   <div id="bookmarks"></div>
+  <div id="toast" role="status"></div>
 <script>
   const invoke = window.__TAURI__.core.invoke;
   const listen = window.__TAURI__.event.listen;
   let tabs = [];
   let bookmarks = [];
-  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false };
+  let settings = { theme:"dark", accent:"", backdrop_type:"theme", backdrop_value:"", setup_done:false,
+                   adblock:true, history_enabled:true, restore_session:true, dns_provider:"" };
   const $ = (id) => document.getElementById(id);
 
   const ICONS = {
@@ -177,7 +200,11 @@
     moon:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>',
     lock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>',
     search:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>',
-    plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>'
+    plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>',
+    flame:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/></svg>',
+    history:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 7 7 7 7 0 0 1-7-7H4a9 9 0 1 0 9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>',
+    download:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
+    translate:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.87 15.07l-2.54-2.51.03-.03c1.74-1.26 3.41-2.87 4.65-4.53H17V6h-7V4h-2v2H1v2h11.17C11.06 9.38 9.89 10.64 8.86 11.5l-2.96-2.94-1.41 1.41 3.19 3.19c-.96.66-1.86 1.29-2.6 1.84H3v2h2.09c1.41-.93 2.81-1.8 4.16-2.57l2.2 2.19 1.41-1.41zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>'
   };
   $("back").innerHTML = ICONS.back;
   $("forward").innerHTML = ICONS.forward;
@@ -185,6 +212,19 @@
   $("home").innerHTML = ICONS.home;
   $("palette").innerHTML = ICONS.palette;
   $("ext").innerHTML = ICONS.puzzle;
+  $("private").innerHTML = ICONS.flame;
+  $("history").innerHTML = ICONS.history;
+  $("downloads").innerHTML = ICONS.download;
+  $("translate").innerHTML = ICONS.translate;
+
+  let toastTimer = 0;
+  function showToast(teks) {
+    const el = $("toast");
+    el.textContent = teks;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
+  }
 
   // ---- tombol jendela (title bar bawaan OS dimatikan, ala Chrome) ----
   const WIN_ICONS = {
@@ -216,9 +256,13 @@
 
   function activeTab() { return tabs.find(t => t.active); }
   function initialOf(url, title) {
-    if (url === "arus://home") return "a";
+    if (url.startsWith("arus://")) return ((title || "a")[0] || "a").toLowerCase();
     const host = url.replace(/^https?:\/\//, "").replace(/^www\./, "");
     return (host[0] || (title || "a")[0] || "a").toLowerCase();
+  }
+  function mmss(detik) {
+    const d = Math.max(0, Math.floor(detik || 0));
+    return Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0");
   }
 
   function applySettings(s, persist) {
@@ -241,8 +285,10 @@
     box.innerHTML = "";
     for (const t of tabs) {
       const el = document.createElement("div");
-      el.className = "tab" + (t.active ? " active" : "") + (t.sleeping ? " sleeping" : "");
-      el.title = t.url + (t.sleeping ? " (tidur, klik buat bangun)" : "");
+      el.className = "tab" + (t.active ? " active" : "") + (t.sleeping ? " sleeping" : "")
+        + (t.private ? " private" : "");
+      el.title = t.url + (t.sleeping ? " (tidur, klik buat bangun)" : "")
+        + (t.private ? " (tab privat/ember, menutup sendiri dalam " + mmss(t.private_left_secs) + ")" : "");
       const fav = document.createElement("span");
       fav.className = "favicon";
       fav.textContent = initialOf(t.url, t.title);
@@ -256,6 +302,12 @@
         z.className = "zzz";
         z.innerHTML = ICONS.moon.replace('width="18" height="18"', 'width="12" height="12"');
         el.appendChild(z);
+      }
+      if (t.private) {
+        const cd = document.createElement("span");
+        cd.className = "countdown";
+        cd.textContent = mmss(t.private_left_secs);
+        el.appendChild(cd);
       }
       const close = document.createElement("button");
       close.className = "close"; close.textContent = "×"; close.title = "tutup tab";
@@ -311,9 +363,15 @@
 
   function renderStar() {
     const a = activeTab();
-    const saved = !!(a && bookmarks.some(b => b.url === a.url));
+    const privat = !!(a && a.private);
+    const saved = !privat && !!(a && bookmarks.some(b => b.url === a.url));
     $("star").innerHTML = saved ? ICONS.starFill : ICONS.star;
     $("star").classList.toggle("saved", saved);
+    // Bookmark nonaktif di tab privat: halaman privat tidak disimpan.
+    $("star").classList.toggle("disabled", privat);
+    $("star").title = privat
+      ? "bookmark nonaktif di tab privat/ember"
+      : "bookmark halaman ini";
   }
 
   $("back").onclick = () => invoke("tab_back");
@@ -332,9 +390,27 @@
       $("addr").blur();
     }
   });
+  $("private").onclick = () => invoke("tab_new", { input: "arus://private" }).then(setTabs);
+  $("history").onclick = () => invoke("tab_new", { input: "arus://history" }).then(setTabs);
+  $("downloads").onclick = () => invoke("tab_new", { input: "arus://downloads" }).then(setTabs);
+  $("translate").onclick = () => {
+    const a = activeTab();
+    if (!a || !/^https?:\/\//.test(a.url)) {
+      showToast("tidak ada halaman web buat diterjemahkan");
+      return;
+    }
+    // Lewat Google Translate: URL halaman dikirim ke Google.
+    const tujuan = "https://translate.google.com/translate?sl=auto&tl=id&u="
+      + encodeURIComponent(a.url);
+    invoke("tab_navigate", { input: tujuan }).then(setTabs);
+  };
   $("star").onclick = () => {
     const a = activeTab();
-    if (!a || a.url === "arus://home") return;
+    if (a && a.private) {
+      showToast("bookmark nonaktif di tab privat/ember");
+      return;
+    }
+    if (!a || a.url.startsWith("arus://")) return;
     if (bookmarks.some(b => b.url === a.url)) {
       invoke("bookmark_remove", { url: a.url }).then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
     } else {
@@ -345,7 +421,9 @@
     applySettings({ theme: settings.theme === "dark" ? "light" : "dark" }, true);
   };
   document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") { e.preventDefault(); invoke("tab_new", { input: "arus://private" }).then(setTabs); }
     if (e.ctrlKey && e.key.toLowerCase() === "t") { e.preventDefault(); invoke("tab_new", {}).then(setTabs); }
+    if (e.ctrlKey && e.key.toLowerCase() === "h") { e.preventDefault(); invoke("tab_new", { input: "arus://history" }).then(setTabs); }
     if (e.ctrlKey && e.key.toLowerCase() === "l") { e.preventDefault(); $("addr").focus(); $("addr").select(); }
     if (e.ctrlKey && e.key.toLowerCase() === "r") { e.preventDefault(); invoke("tab_reload"); }
     if (e.altKey && e.key === "ArrowLeft") invoke("tab_back");
@@ -392,6 +470,64 @@
     } catch (e) {}
   }, 600);
 
+  // Jembatan halaman internal (start.html tanpa IPC -> localStorage ->
+  // strip ini yang punya IPC): tab privat, navigasi dari riwayat,
+  // hapus riwayat, buka folder unduhan, impor bookmark Chrome.
+  const bridgeTs = {};
+  function bridgeBaru(kunci, req) {
+    if (!req || !req.ts || req.ts === bridgeTs[kunci]) return false;
+    bridgeTs[kunci] = req.ts;
+    return true;
+  }
+  setInterval(() => {
+    try {
+      const priv = JSON.parse(localStorage.getItem("arus-private-request") || "null");
+      if (bridgeBaru("private", priv)) {
+        // Tab halaman pilihan durasi ditutup setelah tab privat jadi.
+        const picker = activeTab();
+        const pickerId = picker && picker.url === "arus://private" ? picker.id : null;
+        invoke("tab_new_private", { minutes: priv.minutes })
+          .then(list => {
+            setTabs(list);
+            if (pickerId) invoke("tab_close", { id: pickerId }).then(setTabs);
+          })
+          .catch(err => showToast("gagal membuka tab privat: " + err));
+      }
+      const nav = JSON.parse(localStorage.getItem("arus-navigate-request") || "null");
+      if (bridgeBaru("navigate", nav) && nav.input) {
+        invoke("tab_navigate", { input: nav.input }).then(setTabs);
+      }
+      const clear = JSON.parse(localStorage.getItem("arus-history-clear") || "null");
+      if (bridgeBaru("history-clear", clear)) {
+        invoke("history_clear");
+      }
+      const folderTs = Number(localStorage.getItem("arus-downloads-open-folder") || 0);
+      if (folderTs && folderTs !== bridgeTs["downloads-folder"]) {
+        bridgeTs["downloads-folder"] = folderTs;
+        invoke("downloads_open_folder").catch(() => showToast("folder unduhan tidak ketemu"));
+      }
+      const impor = JSON.parse(localStorage.getItem("arus-bookmark-import") || "null");
+      if (bridgeBaru("bookmark-import", impor) && Array.isArray(impor.items)) {
+        invoke("bookmark_import", { items: impor.items })
+          .then(count => invoke("bookmark_list").then(list => {
+            bookmarks = list; renderBookmarks(); renderStar();
+            localStorage.setItem("arus-bookmark-import-result",
+              JSON.stringify({ ts: impor.ts, ok: true, count }));
+          }))
+          .catch(err => {
+            localStorage.setItem("arus-bookmark-import-result",
+              JSON.stringify({ ts: impor.ts, ok: false, error: String(err) }));
+          });
+      }
+    } catch (e) {}
+  }, 400);
+
+  // Toast unduhan dari Rust (event arus-download).
+  listen("arus-download", (e) => {
+    const d = e.payload || {};
+    if (d.status === "selesai") showToast("unduhan selesai: " + (d.name || ""));
+    else if (d.status === "gagal") showToast("unduhan gagal: " + (d.name || ""));
+  });
   listen("arus-state", (e) => setTabs(e.payload));
   invoke("settings_get").then(s => applySettings(s, false));
   invoke("bookmark_list").then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
