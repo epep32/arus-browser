@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Arus</title>
+<style>
+  :root, [data-theme="dark"] {
+    --bg:#202124; --text:#e8eaed; --muted:#9aa0a6; --surface:#303134;
+    --toolbar:#35363a; --tabbar:#202124; --hover:rgba(232,234,237,.10);
+    --border:#4a4c4f; --accent:#8ab4f8; --tile:#303134; --panel:#292a2d;
+    --omnibox:#202124; --shadow:0 1px 6px rgba(0,0,0,.45);
+  }
+  [data-theme="light"] {
+    --bg:#ffffff; --text:#1f1f1f; --muted:#5f6368; --surface:#ffffff;
+    --toolbar:#ffffff; --tabbar:#dee1e6; --hover:rgba(60,64,67,.08);
+    --border:#dadce0; --accent:#1a73e8; --tile:#f0f4f9; --panel:#ffffff;
+    --omnibox:#f0f4f9; --shadow:0 1px 6px rgba(32,33,36,.28);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:system-ui,Roboto,Arial,sans-serif;
+    background:var(--bg); color:var(--text); height:100vh; overflow:hidden;
+    display:flex; flex-direction:column;
+  }
+  /* ---------- chrome shell: tab strip + toolbar + bookmark bar ---------- */
+  #chrome { flex:none; background:var(--toolbar); position:relative; z-index:5; }
+  #tabstrip {
+    display:flex; align-items:flex-end; gap:4px; padding:6px 8px 0;
+    background:var(--tabbar); overflow-x:auto; scrollbar-width:none; min-height:40px;
+  }
+  #tabstrip::-webkit-scrollbar { display:none; }
+  .tab {
+    display:flex; align-items:center; gap:6px; flex:none;
+    max-width:170px; min-width:104px; padding:8px 8px 8px 10px;
+    border-radius:10px 10px 0 0; color:var(--muted); font-size:13px;
+    white-space:nowrap; cursor:pointer; user-select:none;
+  }
+  .tab.active { background:var(--toolbar); color:var(--text); }
+  .tab .fav {
+    flex:none; width:18px; height:18px; border-radius:50%;
+    background:var(--tile); color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:600;
+  }
+  .tab .title { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .tab.sleeping .title { opacity:.55; font-style:italic; }
+  .tab .close {
+    flex:none; border:none; background:none; color:inherit; cursor:pointer;
+    width:22px; height:22px; border-radius:50%; font-size:14px; line-height:1;
+  }
+  .tab .close:active { background:var(--hover); }
+  #newtab {
+    flex:none; border:none; background:none; color:var(--muted);
+    width:34px; height:34px; border-radius:50%; font-size:20px; cursor:pointer;
+  }
+  #toolbar { display:flex; align-items:center; gap:2px; padding:6px 8px; }
+  .tbtn {
+    flex:none; border:none; background:none; color:var(--text);
+    width:38px; height:38px; border-radius:50%; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tbtn:active { background:var(--hover); }
+  .tbtn:disabled { opacity:.35; }
+  .tbtn svg { width:20px; height:20px; }
+  #star.saved { color:#f9ab00; }
+  #omnibox {
+    flex:1; min-width:0; display:flex; align-items:center; gap:8px;
+    height:40px; padding:0 14px; border-radius:999px;
+    background:var(--omnibox); border:1px solid transparent;
+  }
+  #omnibox:focus-within { background:var(--surface); border-color:var(--border); box-shadow:var(--shadow); }
+  #omnibox .lock { flex:none; color:var(--muted); display:flex; }
+  #omnibox .lock svg { width:16px; height:16px; }
+  #addr {
+    flex:1; min-width:0; border:none; background:none; outline:none;
+    font-size:15px; color:var(--text); font-family:inherit;
+  }
+  #addr::placeholder { color:var(--muted); }
+  #progress { height:2px; background:transparent; }
+  #progress .bar { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  #bookmarks {
+    display:flex; gap:6px; padding:2px 10px 8px; overflow-x:auto; scrollbar-width:none;
+  }
+  #bookmarks::-webkit-scrollbar { display:none; }
+  .bm {
+    flex:none; display:flex; align-items:center; gap:6px; cursor:pointer;
+    padding:5px 12px; border-radius:999px; font-size:12.5px;
+    border:1px solid var(--border); color:var(--muted); background:none;
+    font-family:inherit; max-width:180px;
+  }
+  .bm span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bm .del { border:none; background:none; color:inherit; font-size:13px; padding:0 2px; }
+  /* ---------- halaman awal ---------- */
+  #home {
+    flex:1; overflow-y:auto; text-align:center; padding:9vh 24px 90px;
+    background-size:cover; background-position:center; background-repeat:no-repeat;
+    position:relative;
+  }
+  #home.has-image { color:#ffffff; }
+  #home.has-image .tag, #home.has-image .tile-label {
+    color:#f1f3f4; text-shadow:0 1px 3px rgba(0,0,0,.55);
+  }
+  #home.has-image h1 { text-shadow:0 1px 4px rgba(0,0,0,.45); }
+  #home h1 { font-size:56px; font-weight:500; line-height:1.1; }
+  #home h1 .dot { color:var(--accent); }
+  .tag { color:var(--muted); font-size:14px; margin:6px 0 30px; }
+  #search {
+    width:min(584px,100%); margin:0 auto; display:flex; align-items:center; gap:12px;
+    height:48px; padding:0 20px; border-radius:999px; text-align:left;
+    background:var(--surface); color:var(--text);
+    border:1px solid var(--border); box-shadow:0 1px 6px rgba(32,33,36,.16);
+  }
+  #search:focus-within { box-shadow:var(--shadow); border-color:transparent; }
+  #search svg { flex:none; color:var(--muted); width:20px; height:20px; }
+  #q { flex:1; min-width:0; border:none; background:none; outline:none;
+       font-size:16px; color:inherit; font-family:inherit; }
+  #q::placeholder { color:var(--muted); }
+  .tiles { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:36px; }
+  .tile {
+    width:88px; padding:14px 4px 10px; border-radius:8px; border:none; background:none;
+    color:var(--text); cursor:pointer; font-family:inherit;
+    display:flex; flex-direction:column; align-items:center; gap:10px;
+  }
+  .tile:active { background:var(--hover); }
+  .tile .circle {
+    width:48px; height:48px; border-radius:50%; background:var(--tile);
+    display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:500; color:var(--accent);
+  }
+  .tile-label { font-size:13px; }
+  #customize-btn {
+    position:fixed; right:18px; bottom:18px; z-index:6;
+    display:flex; align-items:center; gap:8px;
+    padding:9px 16px; border-radius:999px; cursor:pointer;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    font-size:13px; font-family:inherit; box-shadow:0 1px 4px rgba(32,33,36,.2);
+  }
+  /* ---------- panel kustomisasi ---------- */
+  #panel {
+    position:fixed; top:0; right:0; height:100vh; width:min(340px,92vw); z-index:30;
+    background:var(--panel); color:var(--text); text-align:left;
+    border-left:1px solid var(--border); box-shadow:-4px 0 18px rgba(0,0,0,.25);
+    padding:20px; overflow-y:auto; transform:translateX(105%);
+    transition:transform .22s ease;
+  }
+  #panel.open { transform:none; }
+  #panel h2 { font-size:16px; font-weight:500; margin-bottom:4px; }
+  #panel .sub { font-size:12.5px; color:var(--muted); margin-bottom:8px; }
+  #panel h3 { font-size:13px; font-weight:600; margin:20px 0 10px; }
+  #panel-close {
+    position:absolute; top:14px; right:14px; border:none; background:none;
+    color:var(--muted); font-size:20px; cursor:pointer; width:32px; height:32px;
+    border-radius:50%;
+  }
+  .swatches { display:flex; flex-wrap:wrap; gap:10px; }
+  .swatch { width:36px; height:36px; border-radius:50%; cursor:pointer;
+            border:2px solid transparent; padding:0; }
+  .swatch.selected { border-color:var(--text); outline:2px solid var(--panel); outline-offset:-4px; }
+  .row { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; flex-wrap:wrap; }
+  input[type="color"] { width:44px; height:32px; border:1px solid var(--border);
+    border-radius:8px; background:none; padding:2px; cursor:pointer; }
+  .seg { display:flex; border:1px solid var(--border); border-radius:999px; overflow:hidden; }
+  .seg button { flex:1; padding:8px 0; border:none; background:none; color:var(--muted);
+    font-size:13px; cursor:pointer; font-family:inherit; }
+  .seg button.selected { background:var(--accent); color:#fff; font-weight:600; }
+  #backdrop-url { width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+    outline:none; font-family:inherit; }
+  .btn-primary { padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
+    background:var(--accent); color:#fff; font-size:13px; font-weight:600; font-family:inherit; }
+  .btn-ghost { padding:9px 16px; border:1px solid var(--border); border-radius:999px;
+    cursor:pointer; background:none; color:var(--text); font-size:13px; font-family:inherit; }
+  /* ---------- setup pertama kali ---------- */
+  #setup {
+    position:fixed; inset:0; z-index:40; display:none;
+    background:var(--bg); color:var(--text); overflow-y:auto;
+    padding:48px 24px 32px; text-align:center;
+  }
+  #setup.open { display:block; }
+  #setup .card { max-width:440px; margin:0 auto; }
+  #setup h2 { font-size:30px; font-weight:500; margin-bottom:10px; }
+  #setup h2 .dot { color:var(--accent); }
+  #setup p { color:var(--muted); font-size:14.5px; line-height:1.55; margin-bottom:18px; }
+  #setup ul { text-align:left; margin:0 auto 22px; max-width:340px;
+    color:var(--muted); font-size:14px; line-height:1.9; list-style:none; }
+  #setup ul b { color:var(--text); font-weight:600; }
+  .dots { display:flex; gap:8px; justify-content:center; margin:26px 0 18px; }
+  .dots i { width:8px; height:8px; border-radius:50%; background:var(--border); }
+  .dots i.on { background:var(--accent); }
+  .setup-actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .theme-cards { display:flex; gap:14px; justify-content:center; margin-bottom:22px; }
+  .theme-card { width:130px; padding:10px; border-radius:12px; cursor:pointer;
+    border:2px solid var(--border); background:var(--panel); color:var(--text);
+    font-family:inherit; font-size:13px; }
+  .theme-card.selected { border-color:var(--accent); }
+  .theme-card .preview { height:74px; border-radius:8px; margin-bottom:8px;
+    border:1px solid var(--border); }
+  .preview.light { background:#ffffff; }
+  .preview.dark { background:#202124; }
+  #setup .swatches { justify-content:center; margin-bottom:22px; }
+  #toast {
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(80px);
+    background:var(--panel); color:var(--text); border:1px solid var(--border);
+    padding:10px 18px; border-radius:999px; font-size:13px; z-index:50;
+    box-shadow:var(--shadow); transition:transform .25s; max-width:88vw;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #toast.show { transform:translateX(-50%); }
+</style>
+</head>
+<body>
+  <div id="chrome">
+    <div id="tabstrip"></div>
+    <div id="toolbar">
+      <button class="tbtn" id="back" title="kembali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <button class="tbtn" id="forward" title="maju"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+      <button class="tbtn" id="reload" title="muat ulang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
+      <button class="tbtn" id="homebtn" title="halaman awal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></button>
+      <div id="omnibox">
+        <span class="lock" id="lockicon"></span>
+        <input id="addr" type="text" placeholder="telusuri atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+      </div>
+      <button class="tbtn" id="star" title="bookmark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+      <button class="tbtn" id="palette" title="sesuaikan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="10" r="1" fill="currentColor"/><path d="M12 21c4 0 9-3.6 9-9"/></svg></button>
+    </div>
+    <div id="progress"><div class="bar" id="progressbar"></div></div>
+    <div id="bookmarks"></div>
+  </div>
+
+  <main id="home">
+    <h1>Arus<span class="dot">.</span></h1>
+    <p class="tag">browser ringan, engine chromium</p>
+    <form id="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" type="text" placeholder="telusuri google atau ketik alamat" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    </form>
+    <div class="tiles" id="tiles"></div>
+  </main>
+  <button id="customize-btn">sesuaikan arus</button>
+
+  <aside id="panel">
+    <button id="panel-close" title="tutup">×</button>
+    <h2>sesuaikan arus</h2>
+    <p class="sub">tema, warna aksen, dan latar halaman awal. tersimpan di hp ini.</p>
+    <h3>tema</h3>
+    <div class="seg" id="theme-seg">
+      <button data-theme="light">terang</button>
+      <button data-theme="dark">gelap</button>
+    </div>
+    <h3>warna aksen</h3>
+    <div class="swatches" id="accent-swatches"></div>
+    <div class="row">
+      <input type="color" id="accent-custom" value="#1a73e8">
+      <span>warna bebas</span>
+      <button class="btn-ghost" id="accent-default">bawaan tema</button>
+    </div>
+    <h3>latar halaman awal</h3>
+    <div class="swatches" id="backdrop-swatches"></div>
+    <div class="row">
+      <input type="color" id="backdrop-custom" value="#202124">
+      <span>warna bebas</span>
+      <button class="btn-ghost" id="backdrop-theme">ikut tema</button>
+    </div>
+    <div class="row">
+      <input id="backdrop-url" type="url" placeholder="url gambar latar (https://…)">
+    </div>
+    <div class="row">
+      <button class="btn-primary" id="backdrop-apply">pakai gambar</button>
+      <button class="btn-ghost" id="backdrop-remove">hapus gambar</button>
+    </div>
+    <h3>perkenalan</h3>
+    <div class="row">
+      <button class="btn-ghost" id="setup-again">jalankan setup lagi</button>
+    </div>
+  </aside>
+
+  <section id="setup"><div class="card" id="setup-card"></div></section>
+  <div id="toast"></div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- jembatan ke plugin native ---------- */
+  var Cap = window.Capacitor || null;
+  var Native = (Cap && Cap.Plugins && Cap.Plugins.ArusBrowser) || null;
+  var CapApp = (Cap && Cap.Plugins && Cap.Plugins.App) || null;
+  // di browser biasa (qa screenshot) tidak ada plugin: shell tetap tampil,
+  // navigasi cuma dicatat di toast biar kelihatan alurnya.
+  function nativeCall(method, args) {
+    if (!Native || !Native[method]) return Promise.resolve();
+    try { return Native[method](args || {}); } catch (e) { return Promise.resolve(); }
+  }
+
+  /* ---------- pengaturan persisten ---------- */
+  var SETTINGS_KEY = "arus-capacitor-settings";
+  var BOOKMARKS_KEY = "arus-capacitor-bookmarks";
+  var settings = { theme: "dark", accent: "", backdropType: "theme",
+                   backdropValue: "", setupDone: false };
+  try {
+    var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    for (var k in saved) settings[k] = saved[k];
+  } catch (e) {}
+  var bookmarks = [];
+  try { bookmarks = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "[]"); } catch (e) {}
+
+  function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+  function saveBookmarks() { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); }
+
+  var ACCENTS = ["#1a73e8", "#8ab4f8", "#188038", "#e37400",
+                 "#d93025", "#9334e6", "#e8710a", "#12805c"];
+  var BACKDROPS = ["#202124", "#ffffff", "#f0f4f9", "#e8f0fe", "#fef7e0",
+                   "#e6f4ea", "#fce8e6", "#f3e8fd", "#263238", "#3e2723"];
+
+  function applySettings() {
+    document.documentElement.dataset.theme = settings.theme;
+    if (settings.accent) {
+      document.documentElement.style.setProperty("--accent", settings.accent);
+    } else {
+      document.documentElement.style.removeProperty("--accent");
+    }
+    var home = $("home");
+    home.classList.remove("has-image");
+    home.style.background = "";
+    home.style.backgroundImage = "";
+    if (settings.backdropType === "color" && settings.backdropValue) {
+      home.style.background = settings.backdropValue;
+    } else if (settings.backdropType === "image" && settings.backdropValue) {
+      home.style.backgroundImage = "url(" + JSON.stringify(settings.backdropValue) + ")";
+      home.classList.add("has-image");
+    }
+    var seg = $("theme-seg").children;
+    for (var i = 0; i < seg.length; i++) {
+      seg[i].classList.toggle("selected", seg[i].dataset.theme === settings.theme);
+    }
+    markSwatches();
+  }
+
+  /* ---------- toast ---------- */
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+  }
+
+  /* ---------- normalisasi alamat (sama kayak desktop) ---------- */
+  function normalize(input) {
+    var s = (input || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^[^\s]+\.[^\s]{2,}(\/\S*)?$/.test(s) && s.indexOf(" ") === -1) {
+      return "https://" + s;
+    }
+    return "https://www.google.com/search?q=" + encodeURIComponent(s);
+  }
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; }
+  }
+
+  /* ---------- tab ---------- */
+  // tab: {id, url, title, home, sleeping, canGoBack, canGoForward, lastActive}
+  var tabs = [];
+  var activeId = null;
+  var SLEEP_MS = 5 * 60 * 1000;
+
+  function activeTab() {
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === activeId) return tabs[i];
+    return null;
+  }
+  function tabById(id) {
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === id) return tabs[i];
+    return null;
+  }
+  function newId() {
+    return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function createTab(url, activate) {
+    var tab = { id: newId(), url: url || "", title: url ? hostOf(url) : "tab baru",
+                home: !url, sleeping: false, canGoBack: false,
+                canGoForward: false, lastActive: Date.now() };
+    tabs.push(tab);
+    if (url) nativeCall("createTab", { id: tab.id, url: url });
+    if (activate !== false) activateTab(tab.id);
+    else renderTabs();
+    return tab;
+  }
+
+  function activateTab(id) {
+    var tab = tabById(id);
+    if (!tab) return;
+    activeId = id;
+    tab.lastActive = Date.now();
+    if (tab.home) {
+      nativeCall("hideAll");
+    } else if (tab.sleeping) {
+      tab.sleeping = false;
+      nativeCall("createTab", { id: tab.id, url: tab.url }).then(function () {
+        nativeCall("activateTab", { id: tab.id });
+      });
+    } else {
+      nativeCall("activateTab", { id: tab.id });
+    }
+    renderTabs();
+    syncToolbar();
+  }
+
+  function closeTab(id) {
+    var idx = -1;
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].id === id) idx = i;
+    if (idx === -1) return;
+    nativeCall("closeTab", { id: id });
+    tabs.splice(idx, 1);
+    if (!tabs.length) { createTab(""); return; }
+    if (activeId === id) {
+      activateTab(tabs[Math.min(idx, tabs.length - 1)].id);
+    } else {
+      renderTabs();
+    }
+  }
+
+  function navigateActive(input) {
+    var url = normalize(input);
+    if (!url) return;
+    var tab = activeTab();
+    if (!tab) { createTab(url); return; }
+    if (tab.home || tab.sleeping) {
+      tab.home = false;
+      tab.sleeping = false;
+      tab.url = url;
+      tab.title = hostOf(url);
+      nativeCall("createTab", { id: tab.id, url: url }).then(function () {
+        nativeCall("activateTab", { id: tab.id });
+      });
+      if (!Native) toast("qa: buka " + url);
+    } else {
+      tab.url = url;
+      nativeCall("navigate", { id: tab.id, url: url });
+      if (!Native) toast("qa: buka " + url);
+    }
+    tab.lastActive = Date.now();
+    renderTabs();
+    syncToolbar();
+  }
+
+  function goHome() {
+    var tab = activeTab();
+    if (!tab) { createTab(""); return; }
+    tab.home = true;
+    tab.url = "";
+    tab.title = "tab baru";
+    nativeCall("hideAll");
+    renderTabs();
+    syncToolbar();
+  }
+
+  /* tab tidur: webview tab nganggur dibuang, url disimpan */
+  setInterval(function () {
+    var now = Date.now();
+    tabs.forEach(function (tab) {
+      if (!tab.home && !tab.sleeping && tab.id !== activeId &&
+          now - tab.lastActive > SLEEP_MS) {
+        tab.sleeping = true;
+        nativeCall("closeTab", { id: tab.id });
+        renderTabs();
+      }
+    });
+  }, 30000);
+
+  /* ---------- render tab strip ---------- */
+  function renderTabs() {
+    var box = $("tabstrip");
+    box.innerHTML = "";
+    tabs.forEach(function (tab) {
+      var el = document.createElement("div");
+      el.className = "tab" + (tab.id === activeId ? " active" : "") +
+                     (tab.sleeping ? " sleeping" : "");
+      var fav = document.createElement("span");
+      fav.className = "fav";
+      fav.textContent = (hostOf(tab.url) || "A").charAt(0).toUpperCase();
+      var title = document.createElement("span");
+      title.className = "title";
+      title.textContent = tab.title || hostOf(tab.url) || "tab baru";
+      var close = document.createElement("button");
+      close.className = "close";
+      close.textContent = "×";
+      close.onclick = function (e) { e.stopPropagation(); closeTab(tab.id); };
+      el.appendChild(fav);
+      el.appendChild(title);
+      el.appendChild(close);
+      el.onclick = function () { if (tab.id !== activeId) activateTab(tab.id); };
+      box.appendChild(el);
+    });
+    var plus = document.createElement("button");
+    plus.id = "newtab";
+    plus.textContent = "+";
+    plus.title = "tab baru";
+    plus.onclick = function () { createTab(""); };
+    box.appendChild(plus);
+    updateInset();
+  }
+
+  /* ---------- toolbar ---------- */
+  var LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  var SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>';
+
+  function syncToolbar() {
+    var tab = activeTab();
+    var addr = $("addr");
+    if (document.activeElement !== addr) {
+      addr.value = tab && !tab.home ? tab.url : "";
+    }
+    $("lockicon").innerHTML = tab && /^https:/.test(tab.url) ? LOCK : SEARCH_ICON;
+    $("back").disabled = !(tab && tab.canGoBack);
+    $("forward").disabled = !(tab && tab.canGoForward);
+    var saved = tab && !tab.home &&
+      bookmarks.some(function (b) { return b.url === tab.url; });
+    $("star").classList.toggle("saved", !!saved);
+    $("customize-btn").style.display = tab && tab.home ? "" : "none";
+  }
+
+  $("back").onclick = function () {
+    var tab = activeTab();
+    if (tab) nativeCall("goBack", { id: tab.id });
+  };
+  $("forward").onclick = function () {
+    var tab = activeTab();
+    if (tab) nativeCall("goForward", { id: tab.id });
+  };
+  $("reload").onclick = function () {
+    var tab = activeTab();
+    if (tab && !tab.home) nativeCall("reload", { id: tab.id });
+  };
+  $("homebtn").onclick = goHome;
+  $("addr").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { navigateActive($("addr").value); $("addr").blur(); }
+  });
+  $("addr").addEventListener("focus", function () { $("addr").select(); });
+  $("search").addEventListener("submit", function (e) {
+    e.preventDefault();
+    navigateActive($("q").value);
+    $("q").value = "";
+    $("q").blur();
+  });
+  $("star").onclick = function () {
+    var tab = activeTab();
+    if (!tab || tab.home || !tab.url) return;
+    var idx = bookmarks.findIndex(function (b) { return b.url === tab.url; });
+    if (idx >= 0) {
+      bookmarks.splice(idx, 1);
+      toast("bookmark dihapus");
+    } else {
+      bookmarks.push({ title: tab.title || hostOf(tab.url), url: tab.url });
+      toast("bookmark disimpan");
+    }
+    saveBookmarks();
+    renderBookmarks();
+    syncToolbar();
+  };
+  $("palette").onclick = function () { openPanel(true); };
+  $("customize-btn").onclick = function () { openPanel(true); };
+
+  /* ---------- bookmark bar ---------- */
+  function renderBookmarks() {
+    var box = $("bookmarks");
+    box.innerHTML = "";
+    box.style.display = bookmarks.length ? "" : "none";
+    bookmarks.forEach(function (b) {
+      var el = document.createElement("button");
+      el.className = "bm";
+      el.title = b.url;
+      var label = document.createElement("span");
+      label.textContent = b.title;
+      var del = document.createElement("span");
+      del.className = "del";
+      del.textContent = "×";
+      del.onclick = function (e) {
+        e.stopPropagation();
+        bookmarks = bookmarks.filter(function (x) { return x.url !== b.url; });
+        saveBookmarks();
+        renderBookmarks();
+        syncToolbar();
+      };
+      el.appendChild(label);
+      el.appendChild(del);
+      el.onclick = function () { navigateActive(b.url); };
+      box.appendChild(el);
+    });
+    updateInset();
+  }
+
+  /* ---------- shortcut tiles ---------- */
+  var TILES = [
+    ["wikipedia", "https://id.wikipedia.org"],
+    ["youtube", "https://www.youtube.com"],
+    ["github", "https://github.com"],
+    ["spotify", "https://open.spotify.com"]
+  ];
+  TILES.forEach(function (t) {
+    var el = document.createElement("button");
+    el.className = "tile";
+    var circle = document.createElement("span");
+    circle.className = "circle";
+    circle.textContent = t[0].charAt(0).toUpperCase();
+    var label = document.createElement("span");
+    label.className = "tile-label";
+    label.textContent = t[0];
+    el.appendChild(circle);
+    el.appendChild(label);
+    el.onclick = function () { navigateActive(t[1]); };
+    $("tiles").appendChild(el);
+  });
+
+  /* ---------- panel kustomisasi ---------- */
+  function openPanel(open) {
+    $("panel").classList.toggle("open", open);
+    // webview native ada di atas shell; sembunyikan selama panel/setup terbuka
+    if (open) nativeCall("hideAll");
+    else {
+      var tab = activeTab();
+      if (tab && !tab.home && !tab.sleeping) {
+        nativeCall("activateTab", { id: tab.id });
+      }
+    }
+  }
+  $("panel-close").onclick = function () { openPanel(false); };
+
+  function buildSwatches(boxId, colors, onPick) {
+    var box = $(boxId);
+    box.innerHTML = "";
+    colors.forEach(function (c) {
+      var b = document.createElement("button");
+      b.className = "swatch";
+      b.style.background = c;
+      b.dataset.color = c;
+      b.onclick = function () { onPick(c); };
+      box.appendChild(b);
+    });
+  }
+  function markSwatches() {
+    [["accent-swatches", settings.accent],
+     ["backdrop-swatches", settings.backdropType === "color" ? settings.backdropValue : ""]
+    ].forEach(function (pair) {
+      var box = $(pair[0]);
+      if (!box) return;
+      for (var i = 0; i < box.children.length; i++) {
+        box.children[i].classList.toggle(
+          "selected",
+          box.children[i].dataset.color.toLowerCase() === (pair[1] || "").toLowerCase());
+      }
+    });
+  }
+  buildSwatches("accent-swatches", ACCENTS, function (c) {
+    settings.accent = c; saveSettings(); applySettings();
+  });
+  buildSwatches("backdrop-swatches", BACKDROPS, function (c) {
+    settings.backdropType = "color"; settings.backdropValue = c;
+    saveSettings(); applySettings();
+  });
+  $("accent-custom").oninput = function () {
+    settings.accent = $("accent-custom").value; saveSettings(); applySettings();
+  };
+  $("accent-default").onclick = function () {
+    settings.accent = ""; saveSettings(); applySettings();
+  };
+  $("backdrop-custom").oninput = function () {
+    settings.backdropType = "color";
+    settings.backdropValue = $("backdrop-custom").value;
+    saveSettings(); applySettings();
+  };
+  $("backdrop-theme").onclick = function () {
+    settings.backdropType = "theme"; settings.backdropValue = "";
+    saveSettings(); applySettings();
+  };
+  $("backdrop-apply").onclick = function () {
+    var url = $("backdrop-url").value.trim();
+    if (!/^https?:\/\//i.test(url)) { toast("url gambar harus http/https"); return; }
+    settings.backdropType = "image"; settings.backdropValue = url;
+    saveSettings(); applySettings();
+  };
+  $("backdrop-remove").onclick = function () {
+    settings.backdropType = "theme"; settings.backdropValue = "";
+    saveSettings(); applySettings();
+  };
+  $("theme-seg").addEventListener("click", function (e) {
+    if (e.target.dataset && e.target.dataset.theme) {
+      settings.theme = e.target.dataset.theme;
+      saveSettings(); applySettings();
+    }
+  });
+  $("setup-again").onclick = function () {
+    openPanel(false);
+    openSetup(true);
+  };
+
+  /* ---------- setup pertama kali ---------- */
+  var setupStep = 0;
+  var setupReopen = false;
+  function openSetup(reopen) {
+    setupReopen = !!reopen;
+    setupStep = 0;
+    nativeCall("hideAll");
+    $("setup").classList.add("open");
+    renderSetup();
+  }
+  function closeSetup(done) {
+    if (done) { settings.setupDone = true; saveSettings(); }
+    $("setup").classList.remove("open");
+    var tab = activeTab();
+    if (tab && !tab.home && !tab.sleeping) nativeCall("activateTab", { id: tab.id });
+  }
+  function dotsHtml(step) {
+    var html = '<div class="dots">';
+    for (var i = 0; i < 5; i++) html += '<i class="' + (i === step ? "on" : "") + '"></i>';
+    return html + "</div>";
+  }
+  function renderSetup() {
+    var card = $("setup-card");
+    var actions = "";
+    if (setupStep === 0) {
+      card.innerHTML =
+        "<h2>selamat datang di arus<span class=\"dot\">.</span></h2>" +
+        "<p>browser ringan berbasis chromium, sekarang versi capacitor " +
+        "dengan address bar asli dan multi-tab beneran.</p>" +
+        "<ul>" +
+        "<li><b>multi-tab</b> — tiap tab webview sendiri</li>" +
+        "<li><b>bookmark</b> — klik bintang buat simpan</li>" +
+        "<li><b>tab tidur</b> — tab nganggur 5 menit di-unload hemat ram</li>" +
+        "<li><b>custom</b> — tema, warna aksen, latar halaman awal</li>" +
+        "</ul>";
+    } else if (setupStep === 1) {
+      card.innerHTML = "<h2>pilih tema</h2><p>terang atau gelap, bisa diganti kapan aja.</p>" +
+        '<div class="theme-cards">' +
+        '<button class="theme-card" data-set-theme="light"><span class="preview light" style="display:block"></span>terang</button>' +
+        '<button class="theme-card" data-set-theme="dark"><span class="preview dark" style="display:block"></span>gelap</button>' +
+        "</div>";
+      card.querySelectorAll("[data-set-theme]").forEach(function (b) {
+        b.classList.toggle("selected", b.dataset.setTheme === settings.theme);
+        b.onclick = function () {
+          settings.theme = b.dataset.setTheme;
+          saveSettings(); applySettings(); renderSetup();
+        };
+      });
+    } else if (setupStep === 2) {
+      card.innerHTML = "<h2>warna aksen</h2><p>warna tombol dan sorotan arus.</p>" +
+        '<div class="swatches" id="setup-accents"></div>';
+      buildSwatches("setup-accents", ACCENTS, function (c) {
+        settings.accent = c; saveSettings(); applySettings(); renderSetup();
+      });
+      var box = $("setup-accents");
+      for (var i = 0; i < box.children.length; i++) {
+        box.children[i].classList.toggle("selected",
+          box.children[i].dataset.color.toLowerCase() ===
+            (settings.accent || "").toLowerCase());
+      }
+    } else if (setupStep === 3) {
+      card.innerHTML = "<h2>latar halaman awal</h2>" +
+        "<p>pilih warna latar, atau atur gambar dari url nanti di panel sesuaikan.</p>" +
+        '<div class="swatches" id="setup-backdrops"></div>';
+      buildSwatches("setup-backdrops", BACKDROPS, function (c) {
+        settings.backdropType = "color"; settings.backdropValue = c;
+        saveSettings(); applySettings(); renderSetup();
+      });
+    } else {
+      card.innerHTML = "<h2>semua siap<span class=\"dot\">.</span></h2>" +
+        "<p>ketik alamat atau kata kunci di kolom atas, " +
+        "atau mulai dari shortcut di halaman awal.</p>";
+    }
+    actions = dotsHtml(setupStep) + '<div class="setup-actions">';
+    if (setupStep > 0) actions += '<button class="btn-ghost" id="setup-back">kembali</button>';
+    if (setupStep < 4) {
+      actions += '<button class="btn-ghost" id="setup-skip">lewati</button>' +
+                 '<button class="btn-primary" id="setup-next">' +
+                 (setupStep === 0 ? "mulai" : "lanjut") + "</button>";
+    } else {
+      actions += '<button class="btn-primary" id="setup-done">mulai browsing</button>';
+    }
+    if (setupReopen) actions += '<button class="btn-ghost" id="setup-close">tutup</button>';
+    actions += "</div>";
+    card.insertAdjacentHTML("beforeend", actions);
+    var back = $("setup-back"), next = $("setup-next"), skip = $("setup-skip"),
+        done = $("setup-done"), close = $("setup-close");
+    if (back) back.onclick = function () { setupStep--; renderSetup(); };
+    if (next) next.onclick = function () { setupStep++; renderSetup(); };
+    if (skip) skip.onclick = function () { closeSetup(true); };
+    if (done) done.onclick = function () { closeSetup(true); };
+    if (close) close.onclick = function () { closeSetup(false); };
+  }
+
+  /* ---------- inset toolbar buat webview native ---------- */
+  var lastInset = -1;
+  function updateInset() {
+    var h = $("chrome").offsetHeight;
+    if (h !== lastInset) {
+      lastInset = h;
+      nativeCall("setInset", { top: h });
+    }
+  }
+  window.addEventListener("resize", updateInset);
+  if (window.ResizeObserver) new ResizeObserver(updateInset).observe($("chrome"));
+
+  /* ---------- event dari plugin native ---------- */
+  if (Native && Native.addListener) {
+    Native.addListener("tabState", function (data) {
+      var tab = tabById(data.id);
+      if (!tab) return;
+      if (data.url) tab.url = data.url;
+      if (data.title) tab.title = data.title;
+      tab.canGoBack = !!data.canGoBack;
+      tab.canGoForward = !!data.canGoForward;
+      if (tab.id === activeId) syncToolbar();
+      renderTabs();
+    });
+    Native.addListener("tabLoading", function (data) {
+      if (data.id !== activeId) return;
+      if (!data.loading) $("progressbar").style.width = "0";
+    });
+    Native.addListener("tabProgress", function (data) {
+      if (data.id !== activeId) return;
+      $("progressbar").style.width =
+        data.progress >= 100 ? "0" : Math.max(8, data.progress) + "%";
+    });
+    Native.addListener("tabCreated", function (data) {
+      // window.open / target=_blank dari situs: webview-nya sudah dibuat native
+      var tab = { id: data.id, url: "", title: "memuat…", home: false,
+                  sleeping: false, canGoBack: false, canGoForward: false,
+                  lastActive: Date.now() };
+      tabs.push(tab);
+      activateTab(tab.id);
+    });
+    Native.addListener("tabError", function (data) {
+      if (data.id === activeId) toast("gagal memuat: " + (data.message || data.url));
+    });
+    Native.addListener("tabDownload", function (data) {
+      toast("unduhan diteruskan: " + (data.filename || data.url));
+    });
+  }
+
+  /* tombol back hp: mundur di tab dulu, baru keluar */
+  if (CapApp && CapApp.addListener) {
+    CapApp.addListener("backButton", function () {
+      if ($("panel").classList.contains("open")) { openPanel(false); return; }
+      if ($("setup").classList.contains("open")) { closeSetup(true); return; }
+      var tab = activeTab();
+      if (tab && !tab.home && tab.canGoBack) {
+        nativeCall("goBack", { id: tab.id });
+      } else if (tab && !tab.home) {
+        goHome();
+      } else if (CapApp.exitApp) {
+        CapApp.exitApp();
+      }
+    });
+  }
+
+  /* ---------- mulai ---------- */
+  applySettings();
+  renderBookmarks();
+  createTab("");
+  updateInset();
+  if (!settings.setupDone) openSetup(false);
+})();
+</script>
+</body>
+</html>

@@ -79,6 +79,22 @@ nempel permanen.
 Versi portable tetap ada: `Arus-Browser.exe` bisa langsung dijalankan tanpa
 instal, tapi tidak membuat shortcut apa pun.
 
+### Android versi Capacitor (baru, terpisah)
+
+`Arus-Browser-Capacitor.apk` adalah versi HP berbasis **Capacitor** di folder
+`capacitor/`, dirilis berdampingan dengan APK Tauri (id aplikasi beda, bisa
+diinstal dua-duanya). Shell-nya (tab strip, toolbar, halaman awal) UI HTML
+ala Chrome, sedangkan tiap tab adalah WebView Android asli dari plugin native
+sendiri (`capacitor/native/ArusBrowserPlugin.java`) yang ditempel di bawah
+toolbar. Jadi address bar-nya asli di shell, bukan overlay suntikan, dan
+multi-tab-nya beneran: satu WebView per tab, tab nganggur 5 menit di-unload
+(tab tidur), `window.open`/`target=_blank` membuka tab baru. Bookmark,
+tema dark/light, warna aksen, latar halaman awal, dan setup pertama kali
+sama kayak versi lain dan tersimpan di HP. Unduhan diteruskan ke aplikasi
+luar Android; skema non-http (tel:, mailto:, intent:) juga dilempar keluar.
+Proyek `android/` tidak di-commit: CI generate sendiri lewat
+`cap add android` + `capacitor/scripts/prepare-android.mjs`.
+
 Catatan APK: build release semua arsitektur yang ditandatangani kunci debug,
 jadi bisa langsung diinstal (aktifkan "instal dari sumber tidak dikenal"),
 tapi bukan build Play Store.
