@@ -1,14 +1,22 @@
 {
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "description": "Izin dasar jendela utama Arus",
-  "identifier": "default",
-  "permissions": [
-    "core:default"
-  ],
-  "windows": [
-    "main"
-  ],
-  "webviews": [
-    "ui"
-  ]
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "description": "Izin dasar jendela utama Arus",
+    "identifier": "default",
+    "permissions": [
+        "core:default",
+        "core:window:allow-minimize",
+        "core:window:allow-maximize",
+        "core:window:allow-unmaximize",
+        "core:window:allow-toggle-maximize",
+        "core:window:allow-internal-toggle-maximize",
+        "core:window:allow-close",
+        "core:window:allow-is-maximized",
+        "core:window:allow-start-dragging"
+    ],
+    "webviews": [
+        "ui"
+    ],
+    "windows": [
+        "main"
+    ]
 }

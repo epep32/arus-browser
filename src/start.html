@@ -257,6 +257,7 @@
       <button class="btn-primary" id="backdrop-apply" type="button">pakai gambar</button>
       <button class="btn-ghost" id="backdrop-clear" type="button">hapus gambar</button>
     </div>
+    <p class="sub" id="backdrop-status" style="margin:8px 0 0"></p>
 
     <h3>extension chrome</h3>
     <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol buka folder extensions di popup puzzle), lalu restart.</p>
@@ -462,14 +463,58 @@
   $("backdrop-reset").onclick = () => {
     settings.backdrop_type = "theme"; settings.backdrop_value = ""; save();
   };
+  // Jaga-jaga salah kolom: link Chrome Web Store sering ketempel ke kolom
+  // gambar latar. Kenali dan arahkan ke kolom extension, jangan diam saja.
+  function isExtensionLink(url) {
+    return /chromewebstore\.google\.com/i.test(url)
+      || /chrome\.google\.com\/webstore/i.test(url)
+      || /^[a-p]{32}$/i.test(url.trim());
+  }
+  function backdropHint(url) {
+    const status = $("backdrop-status");
+    if (isExtensionLink(url)) {
+      status.textContent = "itu link extension chrome, bukan gambar. link-nya gw pindahin ke kolom extension chrome di bawah, tinggal klik pasang. atau klik tombol puzzle di toolbar.";
+      $("ext-input").value = url;
+      return true;
+    }
+    status.textContent = "";
+    return false;
+  }
+  $("backdrop-url").addEventListener("input", (e) => backdropHint(e.target.value.trim()));
   $("backdrop-apply").onclick = () => {
     const url = $("backdrop-url").value.trim();
-    if (!/^https?:\/\//i.test(url)) return;
-    settings.backdrop_type = "image"; settings.backdrop_value = url; save();
+    const status = $("backdrop-status");
+    if (!url) { status.textContent = "tempel dulu link gambarnya, contoh https://contoh.com/gambar.jpg"; return; }
+    if (backdropHint(url)) {
+      $("ext-input").scrollIntoView({ behavior:"smooth", block:"center" });
+      $("ext-input").focus();
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      status.textContent = "link gambar harus diawali https:// atau http://";
+      return;
+    }
+    // Coba muat sebagai gambar dulu; url halaman biasa ditolak dengan pesan,
+    // bukan diam-diam jadi latar kosong.
+    status.textContent = "memeriksa gambarnya...";
+    const probe = new Image();
+    let selesai = false;
+    const gagal = () => {
+      if (selesai) return; selesai = true;
+      status.textContent = "url itu tidak kebaca sebagai gambar. pakai link langsung ke file gambarnya (jpg/png/webp), bukan link halamannya.";
+    };
+    probe.onload = () => {
+      if (selesai) return; selesai = true;
+      status.textContent = "";
+      settings.backdrop_type = "image"; settings.backdrop_value = url; save();
+    };
+    probe.onerror = gagal;
+    setTimeout(gagal, 10000);
+    probe.src = url;
   };
   $("backdrop-clear").onclick = () => {
     settings.backdrop_type = "theme"; settings.backdrop_value = "";
-    $("backdrop-url").value = ""; save();
+    $("backdrop-url").value = ""; $("backdrop-status").textContent = ""; save();
   };
 
   $("customize-btn").onclick = () => $("panel").classList.add("open");

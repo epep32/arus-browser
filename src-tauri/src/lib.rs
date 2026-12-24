@@ -901,6 +901,12 @@ pub fn run() {
                 .title("Arus")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(480.0, 520.0)
+                // Ala Chrome: tanpa title bar bawaan OS. Tab strip di strip
+                // UI jadi bar paling atas, menyatu dengan tombol
+                // minimize/maximize/close bikinan sendiri di index.html
+                // (area kosongnya data-tauri-drag-region buat geser jendela).
+                .decorations(false)
+                .shadow(true)
                 .build()?;
             // Strip UI di atas: tab, toolbar, bookmark bar.
             let mut ui_builder = WebviewBuilder::new("ui", WebviewUrl::App("index.html".into()));

@@ -18,9 +18,12 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
 - **Multi-tab** — tab bar di atas, tombol `+` / `Ctrl+T` buat tab baru, `×` buat nutup.
 - **Toolbar** — back, forward, reload, home, dan address bar yang nerima URL
   (`wikipedia.org`) maupun kata kunci pencarian.
-- **Tampilan ala Chrome** — tab bar membulat menyatu toolbar, omnibox pill
-  dengan ikon gembok/pencarian, bookmark bar, halaman awal dengan kolom
-  pencarian besar dan shortcut tiles. Flat dan netral, tanpa gradasi/emoji.
+- **Tampilan ala Chrome** — tanpa title bar bawaan Windows: tab strip jadi
+  bar paling atas, menyatu dengan tombol minimize/maximize/close di kanan.
+  Area kosong tab strip bisa diseret buat pindah jendela, dobel-klik buat
+  maximize/kembalikan. Tab membulat menyatu toolbar, omnibox pill dengan
+  ikon gembok/pencarian, bookmark bar, halaman awal dengan kolom pencarian
+  besar dan shortcut tiles. Flat dan netral, tanpa gradasi/emoji.
 - **Setup pertama kali** — pas pertama dibuka, Arus menampilkan perkenalan
   singkat plus pilihan tema terang/gelap, warna aksen, latar halaman
   awal, dan (khusus Windows) pasang extension Chrome dari Chrome Web Store;

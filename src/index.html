@@ -26,11 +26,29 @@
     display:flex; flex-direction:column;
   }
   svg { display:block; }
-  /* ---- tab bar ala Chrome ---- */
+  /* ---- tab strip ala Chrome: bar paling atas, menyatu tombol jendela ----
+     Jendela tanpa title bar bawaan OS (decorations:false di lib.rs).
+     Area kosong strip = data-tauri-drag-region (geser jendela, dobel-klik
+     maximize); tab dan tombol tidak punya atribut itu, tetap bisa diklik. */
+  #tabstrip {
+    display:flex; align-items:stretch; height:40px; flex:none;
+    background:var(--tabstrip);
+  }
   #tabs {
     display:flex; align-items:flex-end; gap:2px; padding:8px 8px 0;
-    overflow-x:auto; scrollbar-width:none; height:40px; flex:none;
+    overflow-x:auto; scrollbar-width:none; flex:1 1 auto; min-width:0;
   }
+  #drag-spacer { flex:none; width:28px; }
+  #win-controls { display:flex; align-items:stretch; flex:none; }
+  .win-btn {
+    border:none; background:none; color:var(--text); cursor:pointer;
+    width:46px; display:flex; align-items:center; justify-content:center;
+    font-family:inherit;
+  }
+  .win-btn:hover { background:var(--hover); }
+  .win-btn:active { background:var(--hover); }
+  #win-close:hover { background:#e81123; color:#ffffff; }
+  #win-close:active { background:#c50f1f; color:#ffffff; }
   #tabs::-webkit-scrollbar { display:none; }
   .tab {
     position:relative; display:flex; align-items:center; gap:8px;
@@ -113,7 +131,15 @@
 </style>
 </head>
 <body>
-  <div id="tabs"></div>
+  <div id="tabstrip" data-tauri-drag-region>
+    <div id="tabs" data-tauri-drag-region></div>
+    <div id="drag-spacer" data-tauri-drag-region title="geser buat pindah jendela, dobel-klik buat maximize"></div>
+    <div id="win-controls">
+      <button class="win-btn" id="win-min" title="minimize"></button>
+      <button class="win-btn" id="win-max" title="maximize"></button>
+      <button class="win-btn" id="win-close" title="tutup arus"></button>
+    </div>
+  </div>
   <div id="toolbar">
     <button class="btn" id="back" title="kembali (alt+←)"></button>
     <button class="btn" id="forward" title="maju (alt+→)"></button>
@@ -159,6 +185,34 @@
   $("home").innerHTML = ICONS.home;
   $("palette").innerHTML = ICONS.palette;
   $("ext").innerHTML = ICONS.puzzle;
+
+  // ---- tombol jendela (title bar bawaan OS dimatikan, ala Chrome) ----
+  const WIN_ICONS = {
+    min:'<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 6h10"/></svg>',
+    max:'<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><rect x="1.5" y="1.5" width="9" height="9"/></svg>',
+    restore:'<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><rect x="1.5" y="3.5" width="7" height="7"/><path d="M3.5 3.5v-2h7v7h-2"/></svg>',
+    close:'<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><path d="M1 1l10 10M11 1L1 11"/></svg>'
+  };
+  $("win-min").innerHTML = WIN_ICONS.min;
+  $("win-max").innerHTML = WIN_ICONS.max;
+  $("win-close").innerHTML = WIN_ICONS.close;
+  let appWindow = null;
+  try { appWindow = window.__TAURI__.window.getCurrentWindow(); } catch (e) {}
+  async function refreshMaxIcon() {
+    if (!appWindow) return;
+    try {
+      const maximized = await appWindow.isMaximized();
+      $("win-max").innerHTML = maximized ? WIN_ICONS.restore : WIN_ICONS.max;
+      $("win-max").title = maximized ? "kembalikan ukuran" : "maximize";
+    } catch (e) {}
+  }
+  if (appWindow) {
+    $("win-min").onclick = () => appWindow.minimize().catch(() => {});
+    $("win-max").onclick = () => appWindow.toggleMaximize().then(refreshMaxIcon).catch(() => {});
+    $("win-close").onclick = () => appWindow.close().catch(() => {});
+    window.addEventListener("resize", refreshMaxIcon);
+    refreshMaxIcon();
+  }
 
   function activeTab() { return tabs.find(t => t.active); }
   function initialOf(url, title) {
