@@ -98,12 +98,12 @@
     font-size:13px; cursor:pointer; font-family:inherit;
   }
   .seg button.selected { background:var(--accent); color:#ffffff; font-weight:600; }
-  #backdrop-url, #ext-input {
+  #backdrop-url, #ext-input, #setup-ext-input {
     width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
     outline:none; font-family:inherit;
   }
-  #backdrop-url:focus, #ext-input:focus { border-color:var(--accent); }
+  #backdrop-url:focus, #ext-input:focus, #setup-ext-input:focus { border-color:var(--accent); }
   .btn-primary {
     padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
     background:var(--accent); color:#ffffff; font-size:13px; font-weight:600;
@@ -172,6 +172,9 @@
   }
   #setup-dots i.on { background:var(--accent); }
   #setup-back { visibility:hidden; }
+  #setup-ext-input { margin-top:18px; }
+  #setup-ext-status { font-size:13px; color:var(--muted); }
+  #setup-ext-list { font-size:13px; color:var(--muted); margin-top:10px; line-height:1.6; }
 </style>
 </head>
 <body>
@@ -283,8 +286,19 @@
       </section>
 
       <section class="setup-step" data-step="4">
+        <h2>pasang extension chrome</h2>
+        <p>punya extension favorit dari chrome web store, misalnya adblocker? tempel link halamannya di sini, arus unduh langsung dari google dan pasang. boleh lebih dari satu, boleh juga dilewati, nanti bisa dari tombol puzzle di toolbar.</p>
+        <input id="setup-ext-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
+        <div class="row">
+          <button class="btn-primary" id="setup-ext-install" type="button">pasang</button>
+          <span id="setup-ext-status"></span>
+        </div>
+        <div id="setup-ext-list"></div>
+      </section>
+
+      <section class="setup-step" data-step="5">
         <h2>semua siap<span class="dot">.</span></h2>
-        <p>pilihanmu sudah tersimpan. mau ganti lagi, klik tombol sesuaikan arus di pojok halaman awal. selamat browsing.</p>
+        <p id="setup-done-text">pilihanmu sudah tersimpan. mau ganti lagi, klik tombol sesuaikan arus di pojok halaman awal. selamat browsing.</p>
         <ul class="setup-features" id="setup-done-features"></ul>
       </section>
 
@@ -456,7 +470,11 @@
     }
   }
 
-  const SETUP_LAST = 4;
+  // Langkah extension (4) cuma di Windows/desktop: di HP extension tidak
+  // jalan, jadi langkahnya dilompati. Deteksi pakai pointer coarse yang
+  // sama seperti daftar fitur di atas.
+  const STEP_ORDER = isMobile ? [0, 1, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
+  const SETUP_LAST = STEP_ORDER.length - 1;
   let setupStep = 0;
   const dotsBox = $("setup-dots");
   for (let i = 0; i <= SETUP_LAST; i++) dotsBox.appendChild(document.createElement("i"));
@@ -464,7 +482,7 @@
   function showStep(n) {
     setupStep = Math.max(0, Math.min(SETUP_LAST, n));
     document.querySelectorAll(".setup-step").forEach(el => {
-      el.classList.toggle("active", Number(el.dataset.step) === setupStep);
+      el.classList.toggle("active", Number(el.dataset.step) === STEP_ORDER[setupStep]);
     });
     dotsBox.querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", i <= setupStep));
     $("setup-back").style.visibility = setupStep === 0 ? "hidden" : "visible";
@@ -508,15 +526,25 @@
   }
 
   (function () {
-    var box = document.getElementById("ext-list");
+    // Dipakai panel sesuaikan dan langkah extension di setup: satu jembatan
+    // yang sama. Halaman ini di webview tab (tanpa IPC), permintaan pasang
+    // ditulis ke localStorage, strip UI yang punya IPC meneruskannya ke
+    // Rust, hasilnya ditulis balik dan dipantau di sini.
+    var boxes = [document.getElementById("ext-list"),
+                 document.getElementById("setup-ext-list")];
     function renderList(list) {
-      if (!box) return;
-      if (!list || !list.length) { box.textContent = "belum ada extension terpasang."; return; }
-      box.textContent = "";
-      list.forEach(function (e) {
-        var row = document.createElement("div");
-        row.textContent = e.name + (e.version ? " v" + e.version : "") + " (" + e.folder + ")";
-        box.appendChild(row);
+      boxes.forEach(function (box) {
+        if (!box) return;
+        if (!list || !list.length) {
+          box.textContent = box.id === "ext-list" ? "belum ada extension terpasang." : "";
+          return;
+        }
+        box.textContent = "";
+        list.forEach(function (e) {
+          var row = document.createElement("div");
+          row.textContent = e.name + (e.version ? " v" + e.version : "") + " (" + e.folder + ")";
+          box.appendChild(row);
+        });
       });
     }
     var awal = window.__ARUS_EXTENSIONS__ || [];
@@ -526,46 +554,64 @@
     } catch (e) {}
     renderList(awal);
 
-    // Panel ini di webview tab (tanpa IPC). Permintaan pasang ditulis ke
-    // localStorage, strip UI yang punya IPC meneruskannya ke Rust, hasilnya
-    // ditulis balik ke localStorage dan dipantau di sini.
-    var btn = document.getElementById("ext-install");
-    var input = document.getElementById("ext-input");
-    var status = document.getElementById("ext-status");
+    var forms = [
+      { btn: document.getElementById("ext-install"),
+        input: document.getElementById("ext-input"),
+        status: document.getElementById("ext-status") },
+      { btn: document.getElementById("setup-ext-install"),
+        input: document.getElementById("setup-ext-input"),
+        status: document.getElementById("setup-ext-status") }
+    ].filter(function (f) { return f.btn && f.input && f.status; });
     var menunggu = 0;
-    btn.onclick = function () {
-      var teks = input.value.trim();
-      if (!teks) { status.textContent = "tempel link atau id-nya dulu."; return; }
+    var dipasangSesiIni = 0;
+
+    function setStatus(teks) {
+      forms.forEach(function (f) { f.status.textContent = teks; });
+    }
+    function setSibuk(sibuk) {
+      forms.forEach(function (f) { f.btn.disabled = sibuk; });
+    }
+    function pasang(form) {
+      var teks = form.input.value.trim();
+      if (!teks) { form.status.textContent = "tempel link atau id-nya dulu."; return; }
       menunggu = Date.now();
       try {
         localStorage.removeItem("arus-ext-result");
         localStorage.setItem("arus-ext-request", JSON.stringify({ ts: menunggu, input: teks }));
       } catch (e) {}
-      btn.disabled = true;
-      status.textContent = "mengunduh dari chrome web store...";
+      setSibuk(true);
+      setStatus("mengunduh dari chrome web store...");
       setTimeout(function () {
-        if (menunggu && btn.disabled) {
-          btn.disabled = false;
-          status.textContent = "tidak ada jawaban, ini khusus arus windows ya.";
+        if (menunggu) {
           menunggu = 0;
+          setSibuk(false);
+          setStatus("tidak ada jawaban, ini khusus arus windows ya.");
         }
       }, 90000);
-    };
-    input.addEventListener("keydown", function (e) { if (e.key === "Enter") btn.click(); });
+    }
+    forms.forEach(function (f) {
+      f.btn.onclick = function () { pasang(f); };
+      f.input.addEventListener("keydown", function (e) { if (e.key === "Enter") pasang(f); });
+    });
     setInterval(function () {
       if (!menunggu) return;
       try {
         var hasil = JSON.parse(localStorage.getItem("arus-ext-result") || "null");
         if (!hasil || hasil.ts !== menunggu) return;
         menunggu = 0;
-        btn.disabled = false;
+        setSibuk(false);
         if (hasil.ok) {
-          status.textContent = hasil.name + (hasil.version ? " v" + hasil.version : "") +
-            " terpasang. restart arus biar aktif.";
-          input.value = "";
+          dipasangSesiIni++;
+          setStatus(hasil.name + (hasil.version ? " v" + hasil.version : "") +
+            " terpasang. restart arus biar aktif, atau pasang lagi yang lain.");
+          forms.forEach(function (f) { f.input.value = ""; });
           if (Array.isArray(hasil.list)) renderList(hasil.list);
+          var done = document.getElementById("setup-done-text");
+          if (done) done.textContent =
+            "pilihanmu sudah tersimpan. " + dipasangSesiIni +
+            " extension terpasang, restart arus sekali biar aktif. mau ganti pengaturan lagi, klik tombol sesuaikan arus di pojok halaman awal. selamat browsing.";
         } else {
-          status.textContent = hasil.error || "gagal memasang extension.";
+          setStatus(hasil.error || "gagal memasang extension.");
         }
       } catch (e) {}
     }, 600);

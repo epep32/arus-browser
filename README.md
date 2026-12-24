@@ -22,8 +22,9 @@ logika browser-nya ditulis pakai Rust. Hasilnya file kecil dan cepat, bukan ratu
   dengan ikon gembok/pencarian, bookmark bar, halaman awal dengan kolom
   pencarian besar dan shortcut tiles. Flat dan netral, tanpa gradasi/emoji.
 - **Setup pertama kali** — pas pertama dibuka, Arus menampilkan perkenalan
-  singkat plus pilihan tema terang/gelap, warna aksen, dan latar halaman
-  awal; bisa dilewati, dan bisa dijalankan lagi dari panel "sesuaikan arus"
+  singkat plus pilihan tema terang/gelap, warna aksen, latar halaman
+  awal, dan (khusus Windows) pasang extension Chrome dari Chrome Web Store;
+  bisa dilewati, dan bisa dijalankan lagi dari panel "sesuaikan arus"
   (tombol "jalankan setup lagi"). Penandanya `setup_done` di `settings.json`.
 - **Tema dark/light** — tombol matahari/bulan di toolbar, pilihan tersimpan permanen.
 - **Custom warna & latar** — tombol palet di toolbar (atau "sesuaikan arus"
