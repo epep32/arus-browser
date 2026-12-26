@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arus Browser: lisensi, kode sumber, dan kredit</title>
+<meta name="description" content="Arus Browser, browser ringan bershell Rust untuk Windows dan Android. Open source berlisensi MIT.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--a:#0e7c86;--on:#fff;--bg:#fff;--fg:#17282a;--mut:#536769;--line:#d7e2e2;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--a:#4cc3cf;--on:#08191b;--bg:#101b1c;--fg:#e6efef;--mut:#9fb3b4;--line:#2a3c3e;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.65 "Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main,header,footer{max-width:760px;margin:auto;padding:24px 20px}
+h1{font-size:clamp(3.5rem,16vw,7rem);font-weight:800;line-height:1;letter-spacing:-.04em}
+.dot{color:var(--a)}
+h2{font-size:1.7rem;line-height:1.2;margin-bottom:12px}
+section{padding:36px 0;border-top:1px solid var(--line)}
+p+p{margin-top:12px}
+a{color:inherit;text-decoration-color:var(--a);text-decoration-thickness:2px;text-underline-offset:3px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.btn{padding:11px 20px;border-radius:99px;border:2px solid var(--a);text-decoration:none;font-weight:600}
+.fill{background:var(--a);color:var(--on)}
+:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.win{--wb:#fff;--wf:#17282a;--wc:#eef2f2;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--wc);color:var(--wf)}
+.win.dark{--wb:#202a2c;--wf:#e8f0f0;--wc:#151d1f}
+.tabs{display:flex;align-items:end;gap:6px;padding:8px 10px 0;font-size:.85rem}
+.tab{background:var(--wb);padding:6px 16px;border-radius:10px 10px 0 0}
+.bar{background:var(--wb);padding:8px 10px}
+.omni{background:var(--wc);border-radius:99px;padding:5px 16px;font-size:.85rem}
+.page{text-align:center;padding:40px 16px;transition:background .25s}
+.logo{font-size:3rem;font-weight:800;line-height:1.1}
+.page svg{display:block;margin:2px auto 14px;stroke:var(--a)}
+.search{max-width:340px;margin:16px auto 0;background:var(--wb);border:2px solid var(--a);border-radius:99px;padding:9px;font-size:.9rem}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:16px}
+.presets button{display:flex;align-items:center;gap:8px;font:inherit;font-size:.9rem;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}
+.presets button[aria-pressed=true]{border:2px solid var(--a);padding:7px}
+.sw{width:18px;height:18px;border-radius:50%;flex:none;border:4px solid}
+.pick{display:flex;align-items:center;gap:10px;margin-top:14px}
+.lic{border-left:4px solid var(--a);padding-left:18px;font-size:.92rem;color:var(--mut)}
+button.btn{font:inherit;font-weight:600;background:none;color:inherit;cursor:pointer}
+footer{color:var(--mut);font-size:.9rem;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+<h1>Arus<span class="dot">.</span></h1>
+<p>Browser ringan bershell Rust (Tauri v2) buat Windows dan Android. Open source, berlisensi MIT.</p>
+<div class="btns">
+<a class="btn fill" href="https://github.com/epep32/arus-browser/releases/latest">Unduh rilis terbaru</a>
+<a class="btn" href="https://github.com/epep32/arus-browser">Lihat kode sumber</a>
+</div>
+</header>
+<main>
+<section aria-labelledby="t1">
+<h2 id="t1">Coba ganti warna Arus</h2>
+<div class="win" id="win" aria-label="Simulasi jendela Arus">
+<div class="tabs"><span class="tab">Tab baru ×</span><span>+</span></div>
+<div class="bar"><div class="omni">Cari atau ketik alamat</div></div>
+<div class="page" id="page">
+<div class="logo">Arus<span class="dot">.</span></div>
+<svg width="150" height="14" fill="none" stroke-width="2" aria-hidden="true"><path d="M2 8C30 0 50 14 75 7s48-6 73 0"/></svg>
+<p id="hi">mau ke mana?</p>
+<div class="search">Cari di web</div>
+</div>
+</div>
+<div class="presets" id="presets"></div>
+<label class="pick"><input type="color" id="color" value="#0e7c86"> Pilih warna aksen sendiri</label>
+<div class="btns"><button class="btn" id="reset">Kembali ke bawaan</button></div>
+<p id="status" role="status"></p>
+</section>
+<section>
+<h2>Lisensi MIT</h2>
+<p>Kode Arus bebas dipakai, diubah, dan disebar ulang, asal pemberitahuan copyright dan lisensinya tetap disertakan.</p>
+<p>Lisensi ini hanya untuk kode Arus. WebView2 milik Microsoft dan Android System WebView milik Google, masing-masing punya ketentuan lisensi sendiri.</p>
+<div class="lic" lang="en" style="margin-top:20px"><p>MIT License</p>
+<p>Copyright (c) 2026 epep32 (Alvino)</p>
+<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></div>
+<p><a href="https://github.com/epep32/arus-browser/blob/HEAD/LICENSE">Buka berkas LICENSE di GitHub</a></p>
+</section>
+<section>
+<h2>Kode sumber</h2>
+<p>Semua kode, cara build, dan rilis ada di <a href="https://github.com/epep32/arus-browser">github.com/epep32/arus-browser</a>.</p>
+</section>
+<section>
+<h2>Inspirasi dan kredit</h2>
+<p>Arus terinspirasi <a href="https://github.com/madriztra/Madify">Madify</a>, browser ringan Windows bershell Rust. Dari Madify datang ide tab privat/ember yang menutup sendiri, adblock bawaan, DNS terenkripsi, dan preset tema.</p>
+<p>Pola UI juga mengambil referensi dari sidebar tab Arc, halaman awal dan extension Chrome, serta toolbar dan pengaturan Microsoft Edge.</p>
+<p>Arus proyek terpisah: bukan fork Madify atau browser mana pun, tidak berafiliasi dengan pembuatnya, dan seluruh kodenya ditulis sendiri. Terima kasih buat inspirasinya.</p>
+</section>
+</main>
+<footer>© 2026 epep32 (Alvino). Lisensi MIT.</footer>
+<script>
+const P=[["arus teal",1,"#35c4b5","#12211f"],["tengah malam",1,"#82aaff","#0b1026"],["hutan",1,"#81c995","#10231a"],["senja",1,"#ff9e64","#241423"],["mawar",0,"#d01884","#fce8f1"],["anggur",1,"#c58af9","#21102e"],["samudra",1,"#4dd0e1","#062a3a"],["pasir",0,"#b06000","#f7ead7"],["mint",0,"#0f9d8f","#e0f5ee"],["bara",1,"#ff7043","#26120c"],["grafit",1,"#bdc1c6","#303134"],["salju",0,"#1a73e8","#ffffff"]];
+const $=id=>document.getElementById(id),root=document.documentElement,mq=matchMedia("(prefers-color-scheme:dark)");
+let custom=false;
+function accent(c){
+  const n=parseInt(c.slice(1),16),l=.299*(n>>16)+.587*(n>>8&255)+.114*(n&255);
+  root.style.setProperty("--a",c);
+  root.style.setProperty("--on",l>140?"#08191b":"#fff");
+  $("color").value=c;
+}
+function mark(b){document.querySelectorAll("#presets button").forEach(x=>x.setAttribute("aria-pressed",x===b))}
+function reset(){
+  custom=false;root.removeAttribute("style");mark();
+  $("win").classList.toggle("dark",mq.matches);
+  $("page").style.background="";
+  $("color").value=mq.matches?"#4cc3cf":"#0e7c86";
+  $("status").textContent="";
+}
+P.forEach(([nama,dark,a,bg])=>{
+  const b=document.createElement("button");
+  b.type="button";b.setAttribute("aria-pressed",false);
+  b.innerHTML=`<span class="sw" style="background:${a};border-color:${bg}"></span>${nama}`;
+  b.onclick=()=>{
+    custom=true;accent(a);mark(b);
+    $("win").classList.toggle("dark",!!dark);
+    $("page").style.background=bg;
+    $("status").textContent="Tema "+nama+" dipakai.";
+  };
+  $("presets").append(b);
+});
+$("color").oninput=e=>{custom=true;mark();accent(e.target.value);$("status").textContent="Warna aksen "+e.target.value};
+$("reset").onclick=reset;
+mq.onchange=()=>{if(!custom)reset()};
+const h=new Date().getHours();
+$("hi").textContent=(h<11?"pagi":h<15?"siang":h<19?"sore":"malam")+(h>=19||h<4?", masih melek?":", mau ke mana?");
+reset();
+</script>
+</body>
+</html>
