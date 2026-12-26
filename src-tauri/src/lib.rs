@@ -331,6 +331,85 @@ fn bookmark_import(app: AppHandle, items: Vec<Bookmark>) -> usize {
     masuk
 }
 
+/// Format ekspor bookmark ekosistem Arus v1 (fondasi sinkron, lihat
+/// docs/SINKRON.md): {"format":"arus-bookmarks","version":1,
+/// "exported_at":"<iso8601 utc>","bookmarks":[{"title","url"}]}.
+/// Impornya lewat bookmark_import di atas (dedupe, http/https saja),
+/// jadi ekspor pun cuma menulis http/https biar bolak-baliknya utuh.
+#[derive(Serialize)]
+struct BookmarkExportResult {
+    path: String,
+    count: usize,
+}
+
+/// Detik unix -> ISO 8601 UTC ("2026-12-26T07:51:16Z") tanpa
+/// dependency tanggal. Konversi hari-ke-tanggal sipil ala Howard
+/// Hinnant, valid buat semua tanggal setelah epoch.
+fn iso8601_utc(unix_secs: u64) -> String {
+    let days = (unix_secs / 86_400) as i64;
+    let secs = unix_secs % 86_400;
+    let (hh, mm, ss) = (secs / 3600, (secs % 3600) / 60, secs % 60);
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }; // [1, 12]
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
+}
+
+/// Ekspor bookmark ke `arus-bookmarks.json` di folder Downloads user
+/// (nama unik kalau bentrok, tercatat di daftar unduhan desktop).
+/// Ditulis dari Rust, bukan unduhan blob dari webview: handler
+/// on_download tidak bisa mengambil nama file dari URL blob, jadi
+/// hasilnya bakal bernama "unduhan" tanpa ekstensi.
+#[tauri::command]
+fn bookmark_export(app: AppHandle) -> Result<BookmarkExportResult, String> {
+    let bookmarks: Vec<Bookmark> = load_bookmarks(&app)
+        .into_iter()
+        .filter(|b| b.url.starts_with("http://") || b.url.starts_with("https://"))
+        .collect();
+    let count = bookmarks.len();
+    let isi = serde_json::json!({
+        "format": "arus-bookmarks",
+        "version": 1,
+        "exported_at": iso8601_utc(unix_now()),
+        "bookmarks": bookmarks,
+    });
+    let text = serde_json::to_string_pretty(&isi)
+        .map_err(|_| "gagal menyusun file ekspor bookmark".to_string())?;
+    let dir = app
+        .path()
+        .download_dir()
+        .map_err(|_| "folder unduhan tidak ketemu".to_string())?;
+    let _ = std::fs::create_dir_all(&dir);
+    let tujuan = unique_download_path(&dir, "arus-bookmarks.json");
+    std::fs::write(&tujuan, text)
+        .map_err(|e| format!("gagal menulis file ekspor bookmark: {e}"))?;
+    #[cfg(desktop)]
+    record_download(
+        &app,
+        DownloadEntry {
+            name: tujuan
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "arus-bookmarks.json".into()),
+            url: "arus://bookmarks-export".into(),
+            path: tujuan.to_string_lossy().to_string(),
+            status: "selesai".into(),
+            ts: unix_now(),
+        },
+    );
+    Ok(BookmarkExportResult {
+        path: tujuan.to_string_lossy().to_string(),
+        count,
+    })
+}
+
 // ---------- riwayat & unduhan: JSON di app data dir ----------
 // Watchdog dan callback unduhan bisa nulis file yang sama barengan;
 // kunci ini bikin baca-ubah-tulisnya tidak saling timpa.
@@ -1375,8 +1454,8 @@ fn load_session(app: &AppHandle) -> Option<Session> {
 }
 
 /// Nama file unduhan yang aman + unik di folder tujuan: kalau bentrok,
-/// ditambah " (1)", " (2)", dan seterusnya sebelum ekstensi.
-#[cfg(desktop)]
+/// ditambah " (1)", " (2)", dan seterusnya sebelum ekstensi. Dipakai
+/// download manager (desktop) dan ekspor bookmark (semua platform).
 fn unique_download_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let bersih: String = name
         .chars()
@@ -2116,6 +2195,108 @@ fn apply_webview2_args() {
     }
 }
 
+// ---------- buka URL dari luar: argumen CLI (desktop) ----------
+// Jembatan buat aplikasi lain (misal KursorAI) dan terminal:
+//   arus https://contoh.com
+//   arus --open https://contoh.com   (juga --open=https://...)
+// Cuma http/https berhost valid yang dibuka; argumen lain diabaikan
+// diam-diam biar pemanggil yang ngasih flag asing tidak bikin Arus
+// gagal jalan. Android tidak pakai argumen proses, jadi desktop saja.
+//
+// Jujur soal batasnya: belum ada single-instance. Kalau Arus sudah
+// jalan lalu dipanggil lagi, yang kebuka proses/jendela baru (tab
+// sesi ikut terpulihkan di jendela itu), bukan tab baru di jendela
+// lama. Single-instance butuh plugin/IPC antarproses; sengaja tidak
+// ditambah sekarang biar tidak ada dependency baru yang berisiko.
+
+/// URL dari luar yang aman dibuka: skema http/https (huruf besar/kecil
+/// bebas), host tidak kosong dan masuk akal, tanpa spasi/kontrol.
+#[cfg(desktop)]
+fn valid_cli_url(teks: &str) -> bool {
+    if teks.is_empty()
+        || teks.len() > 8192
+        || teks.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    let lower = teks.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix("https://") {
+        &teks[teks.len() - r.len()..]
+    } else if let Some(r) = lower.strip_prefix("http://") {
+        &teks[teks.len() - r.len()..]
+    } else {
+        return false;
+    };
+    // Host = sebelum / ? # pertama; buang userinfo dan port buat dicek.
+    let hostport = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let hostport = hostport.rsplit('@').next().unwrap_or("");
+    let host = if let Some(akhir) = hostport.strip_prefix('[') {
+        // IPv6 literal: [::1] atau [::1]:8080.
+        match akhir.split(']').next() {
+            Some(h) if akhir[h.len()..].starts_with(']') => h,
+            _ => return false,
+        }
+    } else {
+        hostport.split(':').next().unwrap_or("")
+    };
+    !host.is_empty()
+        && host.chars().any(|c| c.is_ascii_alphanumeric())
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'))
+        && !host.starts_with(['.', '-'])
+        && !host.ends_with(['.', '-'])
+}
+
+/// Ambil URL yang diminta dibuka dari argumen proses (tanpa nama
+/// program). Bentuk yang diterima: URL polos, `--open <url>`,
+/// `--open=<url>`, dan URL setelah `--`. Sisanya diabaikan. Maksimal
+/// 20 URL biar pemanggil iseng tidak membanjiri tab.
+#[cfg(desktop)]
+fn parse_cli_urls<I: Iterator<Item = String>>(args: I) -> Vec<String> {
+    let mut urls = Vec::new();
+    let mut iter = args.peekable();
+    let mut setelah_strip = false;
+    while let Some(arg) = iter.next() {
+        if urls.len() >= 20 {
+            break;
+        }
+        if setelah_strip {
+            if valid_cli_url(&arg) {
+                urls.push(arg);
+            }
+            continue;
+        }
+        match arg.as_str() {
+            "--" => setelah_strip = true,
+            "--open" => {
+                if let Some(url) = iter.next() {
+                    if valid_cli_url(&url) {
+                        urls.push(url);
+                    }
+                }
+            }
+            _ => {
+                if let Some(url) = arg.strip_prefix("--open=") {
+                    if valid_cli_url(url) {
+                        urls.push(url.to_string());
+                    }
+                } else if valid_cli_url(&arg) {
+                    urls.push(arg);
+                }
+                // Argumen lain (flag asing, file lokal, skema selain
+                // http/https) sengaja diabaikan dengan aman.
+            }
+        }
+    }
+    urls
+}
+
+#[cfg(desktop)]
+fn cli_open_urls() -> Vec<String> {
+    parse_cli_urls(std::env::args().skip(1))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -2135,6 +2316,7 @@ pub fn run() {
         bookmark_add,
         bookmark_remove,
         bookmark_import,
+        bookmark_export,
         theme_get,
         theme_set,
         settings_get,
@@ -2202,6 +2384,12 @@ pub fn run() {
             // Session restore: pulihkan tab non-privat sesi sebelumnya.
             // Cuma tab aktif yang webview-nya dibuat; sisanya tidur
             // (sleeping) biar hemat RAM, dibangunkan pas diklik.
+            // URL dari argumen CLI (arus https://... / --open) dibuka
+            // sebagai tab tambahan setelah sesi pulih; tanpa sesi, URL
+            // pertama langsung jadi tab pertama (setup pertama tetap
+            // muncul nanti pas halaman awal dibuka).
+            let mut cli_urls = cli_open_urls().into_iter();
+            let mut first_dari_cli = false;
             let restored = if load_settings(&handle).restore_session {
                 load_session(&handle)
             } else {
@@ -2235,25 +2423,44 @@ pub fn run() {
                     (active_id, active_url)
                 }
                 None => {
-                    // Tab pertama.
+                    // Tab pertama: URL CLI pertama kalau ada, selain
+                    // itu halaman awal seperti biasa.
+                    let first_url = match cli_urls.next() {
+                        Some(url) => {
+                            first_dari_cli = true;
+                            url
+                        }
+                        None => "arus://home".to_string(),
+                    };
                     let state = handle.state::<AppState>();
                     let mut tabs = state.tabs.lock().unwrap();
                     tabs.next_id = 1;
                     tabs.active = 1;
                     tabs.list.push(Tab {
                         id: 1,
-                        url: "arus://home".into(),
-                        title: "tab baru".into(),
+                        title: title_from_url(&first_url),
+                        url: first_url.clone(),
                         sleeping: false,
                         last_active: std::time::Instant::now(),
                         private: false,
                         private_until: None,
                     });
-                    (1, "arus://home".to_string())
+                    (1, first_url)
                 }
             };
             spawn_tab_webview(&handle, first_id, &first_url)
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            if first_dari_cli {
+                record_history(&handle, &first_url);
+            }
+            // Sisa URL CLI (atau semuanya, kalau sesi tadi terpulihkan)
+            // jadi tab baru; yang terakhir yang aktif. Gagal bikin satu
+            // tab tidak menggagalkan start.
+            for url in cli_urls {
+                if create_tab(&handle, &url, false, None).is_ok() {
+                    record_history(&handle, &url);
+                }
+            }
             layout_tabs(&handle);
             // Resize jendela -> semua child webview ikut menyesuaikan.
             let handle2 = handle.clone();
@@ -2292,4 +2499,85 @@ pub fn run() {
     builder
         .run(tauri::generate_context!())
         .expect("gagal menjalankan Arus Browser");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iso8601_utc_benar() {
+        assert_eq!(iso8601_utc(0), "1970-01-01T00:00:00Z");
+        // 2026-12-26T07:04:36Z
+        assert_eq!(iso8601_utc(1_798_268_676), "2026-12-26T07:04:36Z");
+        // Tahun kabisat: 2024-02-29T23:59:59Z, lalu 2024-03-01T00:00:00Z.
+        assert_eq!(iso8601_utc(1_709_251_199), "2024-02-29T23:59:59Z");
+        assert_eq!(iso8601_utc(1_709_251_200), "2024-03-01T00:00:00Z");
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn cli_url_polos_dan_open() {
+        let urls = parse_cli_urls(
+            [
+                "https://contoh.com/artikel?x=1".to_string(),
+                "--open".to_string(),
+                "http://localhost:8080/".to_string(),
+                "--open=https://epep32.github.io/ArusinOS/".to_string(),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(
+            urls,
+            vec![
+                "https://contoh.com/artikel?x=1",
+                "http://localhost:8080/",
+                "https://epep32.github.io/ArusinOS/",
+            ]
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn cli_argumen_asing_diabaikan() {
+        let urls = parse_cli_urls(
+            [
+                "--flag-asing".to_string(),
+                "file:///etc/passwd".to_string(),
+                "javascript:alert(1)".to_string(),
+                "arus://settings".to_string(),
+                "--open".to_string(),
+                "bukan-url".to_string(),
+                "--open".to_string(), // tanpa nilai di akhir: aman
+            ]
+            .into_iter(),
+        );
+        assert!(urls.is_empty());
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn cli_url_tidak_valid_ditolak() {
+        for jelek in [
+            "https://",
+            "https:///path",
+            "https://exa mple.com",
+            "https://.contoh.com",
+            "https://contoh.com.",
+            "ftp://contoh.com",
+            "//contoh.com",
+            "contoh.com",
+        ] {
+            assert!(!valid_cli_url(jelek), "harusnya ditolak: {jelek}");
+        }
+        for bagus in [
+            "https://contoh.com",
+            "HTTP://Contoh.COM/path",
+            "http://127.0.0.1:3000/x",
+            "http://[::1]:8080/",
+            "https://sub.domain.co.id/a?b=c#d",
+        ] {
+            assert!(valid_cli_url(bagus), "harusnya diterima: {bagus}");
+        }
+    }
 }

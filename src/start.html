@@ -491,6 +491,15 @@
     <input type="file" id="bookmark-import-file" accept=".html,.htm,text/html">
     <p class="sub" id="bookmark-import-status" style="margin:8px 0 0"></p>
 
+    <h3>ekspor/impor bookmark (fondasi sinkron)</h3>
+    <p class="sub" style="margin-bottom:10px">sinkron akun belum jalan, belum ada servernya. ini fondasinya: ekspor bookmark jadi file <code>arus-bookmarks.json</code> di folder downloads buat cadangan atau pindah ke arus lain, lalu impor file itu di arus tujuan. yang sudah ada tidak dobel. khusus windows.</p>
+    <div class="row" style="margin-top:0">
+      <button class="btn-primary" id="bookmark-export" type="button">ekspor bookmark</button>
+      <button class="btn-ghost" id="bookmark-arus-import" type="button">impor bookmark arus</button>
+      <input type="file" id="bookmark-arus-import-file" accept=".json,application/json" style="display:none">
+    </div>
+    <p class="sub" id="bookmark-arus-status" style="margin:8px 0 0"></p>
+
     <h3>extension chrome</h3>
     <p class="sub" style="margin-bottom:10px">khusus windows. tempel link chrome web store atau id extension-nya, arus unduh langsung dari google dan pasang. habis itu restart arus biar aktif. cara manual tetap bisa: taruh folder extension unpacked di folder extensions (tombol buka folder extensions di popup puzzle), lalu restart.</p>
     <input id="ext-input" type="text" placeholder="tempel link chrome web store atau id extension" spellcheck="false" autocomplete="off">
@@ -1066,18 +1075,48 @@
   $("dns-provider").addEventListener("change", e => setDnsProvider(e.target.value, $("dns-status")));
   $("dns-provider-settings").addEventListener("change", e => setDnsProvider(e.target.value, $("dns-status-settings")));
   (function () {
-    const input = $("bookmark-import-file");
-    const status = $("bookmark-import-status");
-    let menunggu = 0;
-    input.addEventListener("change", () => {
-      const file = input.files && input.files[0];
-      if (!file) return;
+    // Impor bookmark (Chrome .html dan Arus .json) sama-sama lewat
+    // jembatan localStorage ke strip UI, yang meneruskan ke command
+    // bookmark_import (dedupe, http/https saja). Ekspor juga lewat
+    // jembatan: Rust yang menulis arus-bookmarks.json ke folder
+    // downloads, karena unduhan blob dari webview kehilangan nama file.
+    let menungguImpor = null; // { ts, status, input }
+    let menungguEkspor = 0;
+    function kirimImpor(items, status, input) {
+      const ts = Date.now();
+      try {
+        localStorage.removeItem("arus-bookmark-import-result");
+        localStorage.setItem("arus-bookmark-import",
+          JSON.stringify({ ts, items: items.slice(0, 5000) }));
+      } catch (e) {
+        status.textContent = "daftar bookmark kegedean buat dijembatani, impor gagal.";
+        return;
+      }
+      menungguImpor = { ts, status, input };
+      status.textContent = "mengimpor " + items.length + " bookmark...";
+      setTimeout(() => {
+        if (menungguImpor && menungguImpor.ts === ts) {
+          menungguImpor = null;
+          status.textContent = "tidak ada jawaban, impor bookmark ini khusus arus windows ya.";
+        }
+      }, 15000);
+    }
+    function bacaFile(file, status, onText) {
       status.textContent = "membaca " + file.name + "...";
       const reader = new FileReader();
       reader.onerror = () => { status.textContent = "file tidak kebaca, coba lagi."; };
-      reader.onload = () => {
+      reader.onload = () => onText(String(reader.result || ""));
+      reader.readAsText(file);
+    }
+
+    const inputChrome = $("bookmark-import-file");
+    const statusChrome = $("bookmark-import-status");
+    inputChrome.addEventListener("change", () => {
+      const file = inputChrome.files && inputChrome.files[0];
+      if (!file) return;
+      bacaFile(file, statusChrome, text => {
         // Parse ekspor bookmark Chrome: semua <a href> http/https.
-        const doc = new DOMParser().parseFromString(String(reader.result || ""), "text/html");
+        const doc = new DOMParser().parseFromString(text, "text/html");
         const items = [];
         const seen = new Set();
         doc.querySelectorAll("a[href]").forEach(a => {
@@ -1087,39 +1126,95 @@
           items.push({ title: (a.textContent || "").trim(), url });
         });
         if (!items.length) {
-          status.textContent = "tidak ada bookmark http/https di file itu. pastikan file hasil export bookmarks chrome.";
+          statusChrome.textContent = "tidak ada bookmark http/https di file itu. pastikan file hasil export bookmarks chrome.";
           return;
         }
-        menunggu = Date.now();
-        try {
-          localStorage.removeItem("arus-bookmark-import-result");
-          localStorage.setItem("arus-bookmark-import",
-            JSON.stringify({ ts: menunggu, items: items.slice(0, 5000) }));
-        } catch (e) {
-          status.textContent = "daftar bookmark kegedean buat dijembatani, impor gagal.";
-          menunggu = 0;
-          return;
-        }
-        status.textContent = "mengimpor " + items.length + " bookmark...";
-        setTimeout(() => {
-          if (menunggu) {
-            menunggu = 0;
-            status.textContent = "tidak ada jawaban, impor bookmark ini khusus arus windows ya.";
-          }
-        }, 15000);
-      };
-      reader.readAsText(file);
+        kirimImpor(items, statusChrome, inputChrome);
+      });
     });
-    setInterval(() => {
-      if (!menunggu) return;
+
+    const statusArus = $("bookmark-arus-status");
+    const inputArus = $("bookmark-arus-import-file");
+    $("bookmark-arus-import").onclick = () => inputArus.click();
+    inputArus.addEventListener("change", () => {
+      const file = inputArus.files && inputArus.files[0];
+      if (!file) return;
+      bacaFile(file, statusArus, text => {
+        let data;
+        try { data = JSON.parse(text); } catch (e) {
+          statusArus.textContent = "file itu bukan json yang valid. pilih file arus-bookmarks.json hasil ekspor bookmark arus.";
+          inputArus.value = "";
+          return;
+        }
+        if (!data || data.format !== "arus-bookmarks" || !Array.isArray(data.bookmarks)) {
+          statusArus.textContent = "format file tidak dikenal. ini bukan file ekspor bookmark arus (format arus-bookmarks).";
+          inputArus.value = "";
+          return;
+        }
+        if (data.version !== 1) {
+          statusArus.textContent = "versi format bookmark " + data.version + " belum didukung arus ini, update arus dulu ya.";
+          inputArus.value = "";
+          return;
+        }
+        const items = [];
+        const seen = new Set();
+        data.bookmarks.forEach(b => {
+          const url = b && typeof b.url === "string" ? b.url.trim() : "";
+          if (!/^https?:\/\//i.test(url) || seen.has(url)) return;
+          seen.add(url);
+          items.push({ title: typeof b.title === "string" ? b.title.trim() : "", url });
+        });
+        if (!items.length) {
+          statusArus.textContent = "tidak ada bookmark http/https di file itu.";
+          inputArus.value = "";
+          return;
+        }
+        kirimImpor(items, statusArus, inputArus);
+      });
+    });
+
+    $("bookmark-export").onclick = () => {
+      menungguEkspor = Date.now();
       try {
-        const hasil = JSON.parse(localStorage.getItem("arus-bookmark-import-result") || "null");
-        if (!hasil || hasil.ts !== menunggu) return;
-        menunggu = 0;
-        status.textContent = hasil.ok
-          ? hasil.count + " bookmark terimpor ke bookmark bar."
-          : "impor gagal: " + (hasil.error || "tidak diketahui");
-        input.value = "";
+        localStorage.removeItem("arus-bookmark-export-result");
+        localStorage.setItem("arus-bookmark-export",
+          JSON.stringify({ ts: menungguEkspor }));
+      } catch (e) {
+        menungguEkspor = 0;
+        statusArus.textContent = "ekspor gagal dijembatani, coba lagi.";
+        return;
+      }
+      statusArus.textContent = "mengekspor bookmark...";
+      const ts = menungguEkspor;
+      setTimeout(() => {
+        if (menungguEkspor === ts) {
+          menungguEkspor = 0;
+          statusArus.textContent = "tidak ada jawaban, ekspor bookmark ini khusus arus windows ya.";
+        }
+      }, 15000);
+    };
+
+    setInterval(() => {
+      try {
+        if (menungguImpor) {
+          const hasil = JSON.parse(localStorage.getItem("arus-bookmark-import-result") || "null");
+          if (hasil && hasil.ts === menungguImpor.ts) {
+            menungguImpor.status.textContent = hasil.ok
+              ? hasil.count + " bookmark terimpor ke bookmark bar."
+              : "impor gagal: " + (hasil.error || "tidak diketahui");
+            if (menungguImpor.input) menungguImpor.input.value = "";
+            menungguImpor = null;
+          }
+        }
+        if (menungguEkspor) {
+          const hasil = JSON.parse(localStorage.getItem("arus-bookmark-export-result") || "null");
+          if (hasil && hasil.ts === menungguEkspor) {
+            menungguEkspor = 0;
+            statusArus.textContent = hasil.ok
+              ? hasil.count + " bookmark terekspor ke " + hasil.path
+              : "ekspor gagal: " + (hasil.error || "tidak diketahui");
+          }
+        }
       } catch (e) {}
     }, 500);
   })();

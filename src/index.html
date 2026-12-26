@@ -936,7 +936,8 @@
 
   // Jembatan halaman internal (start.html tanpa IPC -> localStorage ->
   // strip ini yang punya IPC): tab privat, navigasi dari riwayat,
-  // hapus riwayat, buka folder unduhan, impor bookmark Chrome.
+  // hapus riwayat, buka folder unduhan, impor bookmark Chrome/Arus,
+  // ekspor bookmark Arus.
   const bridgeTs = {};
   function bridgeBaru(kunci, req) {
     if (!req || !req.ts || req.ts === bridgeTs[kunci]) return false;
@@ -981,6 +982,18 @@
           .catch(err => {
             localStorage.setItem("arus-bookmark-import-result",
               JSON.stringify({ ts: impor.ts, ok: false, error: String(err) }));
+          });
+      }
+      const ekspor = JSON.parse(localStorage.getItem("arus-bookmark-export") || "null");
+      if (bridgeBaru("bookmark-export", ekspor)) {
+        invoke("bookmark_export")
+          .then(hasil => {
+            localStorage.setItem("arus-bookmark-export-result",
+              JSON.stringify({ ts: ekspor.ts, ok: true, path: hasil.path, count: hasil.count }));
+          })
+          .catch(err => {
+            localStorage.setItem("arus-bookmark-export-result",
+              JSON.stringify({ ts: ekspor.ts, ok: false, error: String(err) }));
           });
       }
     } catch (e) {}

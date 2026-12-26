@@ -127,6 +127,21 @@ Arus sendiri, konsisten di Windows dan Android (Capacitor):
 - **Impor bookmark Chrome (Windows)** — di panel sesuaikan, pilih file
   `.html` hasil *export bookmarks* Chrome; bookmark http/https yang
   belum ada masuk ke bookmark bar (dedupe), jumlah terimpor ditampilkan.
+- **Ekspor/impor bookmark Arus (Windows, fondasi sinkron)** — di panel
+  sesuaikan, "ekspor bookmark" menulis `arus-bookmarks.json` (format
+  `arus-bookmarks` versi 1) ke folder Downloads, "impor bookmark arus"
+  membaca file itu di Arus lain lalu merge dedupe. Ini buat cadangan
+  dan pindah mesin manual; sinkron akun belum jalan dan belum ada
+  servernya — rencana dan batas jujurnya di
+  [docs/SINKRON.md](docs/SINKRON.md).
+- **Buka URL dari luar (desktop)** — Arus menerima URL sebagai argumen
+  proses, jadi aplikasi lain (misalnya KursorAI) dan terminal bisa
+  menyuruh Arus membuka halaman: `arus https://contoh.com` atau
+  `arus --open https://contoh.com`. Cuma http/https yang dibuka,
+  argumen lain diabaikan dengan aman; tab sesi sebelumnya tetap
+  terpulihkan dan URL dari luar jadi tab aktif. Jujur: belum ada
+  single-instance, jadi kalau Arus sudah jalan lalu dipanggil lagi,
+  yang kebuka proses/jendela baru, bukan tab baru di jendela lama.
 - Shortcut: `Ctrl+T` tab baru · `Ctrl+Shift+N` tab privat/ember ·
   `Ctrl+H` riwayat · `Ctrl+L` fokus address bar · `Ctrl+R` reload ·
   `Alt+←/→` back/forward.
@@ -140,6 +155,49 @@ warna aksen, dan latar halaman awal tetap bisa diganti dan tersimpan.
 Keterbatasan overlay: di situs yang sangat agresif mengubah DOM, bar bisa
 berkedip sesaat sebelum dipasang ulang; header fixed milik situs bisa
 tertutup bar (sembunyikan bar kalau mengganggu).
+
+## Buka URL dari luar
+
+Arus bisa disuruh membuka halaman dari terminal atau aplikasi lain
+lewat argumen proses (desktop saja; Android tidak pakai argumen).
+Cuma URL `http://`/`https://` yang diterima, argumen lain diabaikan:
+
+```bash
+# Linux (binary hasil build / terpasang di PATH)
+arus https://contoh.com
+arus --open https://contoh.com
+```
+
+```bat
+:: Windows, dari folder instalasi Arus (atau pakai path lengkap ke .exe-nya;
+:: versi portable namanya Arus-Browser.exe)
+Arus.exe https://contoh.com
+Arus.exe --open https://contoh.com
+```
+
+Boleh lebih dari satu URL sekaligus, tiap URL jadi tab sendiri dan
+yang terakhir yang aktif. Tab sesi sebelumnya tetap terpulihkan
+seperti biasa. Catatan jujur: belum ada single-instance — kalau Arus
+sudah jalan lalu perintah di atas dijalankan lagi, yang kebuka
+proses/jendela baru, bukan tab baru di jendela yang lama.
+
+## Ekosistem
+
+Arus bagian dari ekosistem kecil buatan sendiri:
+
+- **ArusinOS** — distro Linux turunan Ubuntu dengan Arus Browser
+  terpasang bawaan.
+- **Arus Browser** — browser ini; di ArusinOS dia browser bawaannya,
+  di Windows/Android dia berdiri sendiri.
+- **KursorAI** — agen desktop yang bisa menyuruh Arus membuka URL
+  lewat argumen proses di atas (`arus --open <url>`).
+
+Situs ekosistemnya: <https://epep32.github.io/ArusinOS/>
+
+Bookmark antar perangkat untuk sekarang pindah manual lewat
+ekspor/impor `arus-bookmarks.json` (panel sesuaikan); sinkron akun
+belum ada servernya, rencananya ditulis jujur di
+[docs/SINKRON.md](docs/SINKRON.md).
 
 ## Download
 
@@ -208,7 +266,10 @@ npm run tauri android build --debug --apk
 - `src/start.html` — halaman awal tiap tab baru
 - `src-tauri/src/lib.rs` — shell Rust: multi-tab webview, tab privat/ember,
   adblock level halaman, riwayat, session restore, download manager,
-  bookmark JSON + impor Chrome, tema, tab sleeping, argumen WebView2/DoH
+  bookmark JSON + impor Chrome + ekspor/impor format Arus, buka URL dari
+  argumen CLI, tema, tab sleeping, argumen WebView2/DoH
+- `docs/SINKRON.md` — desain sinkron bookmark/pengaturan dan status
+  jujurnya (belum ada server)
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release
 
 ## Inspirasi & kredit
