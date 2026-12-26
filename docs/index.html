@@ -3,131 +3,302 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arus Browser: lisensi, kode sumber, dan kredit</title>
-<meta name="description" content="Arus Browser, browser ringan bershell Rust untuk Windows dan Android. Open source berlisensi MIT.">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<title>Arus. — browser Rust ringan, bagian ekosistem Arus</title>
+<meta name="description" content="Arus Browser: shell Rust (Tauri v2) buat Windows dan Android, sinkron bookmark akun Google, extension Chrome Web Store, open source MIT. Versi rilis terbaru diambil live dari GitHub.">
 <style>
-:root{--a:#0e7c86;--on:#fff;--bg:#fff;--fg:#17282a;--mut:#536769;--line:#d7e2e2;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--a:#4cc3cf;--on:#08191b;--bg:#101b1c;--fg:#e6efef;--mut:#9fb3b4;--line:#2a3c3e;color-scheme:dark}}
+:root{--bg:#161a1e;--panel:#20242a;--teal:#35c4b5;--teal2:#0f766e;--fg:#e8ecef;--mut:#9aa3ab;--line:#2b323a;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-body{font:16px/1.65 "Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-main,header,footer{max-width:760px;margin:auto;padding:24px 20px}
-h1{font-size:clamp(3.5rem,16vw,7rem);font-weight:800;line-height:1;letter-spacing:-.04em}
-.dot{color:var(--a)}
-h2{font-size:1.7rem;line-height:1.2;margin-bottom:12px}
-section{padding:36px 0;border-top:1px solid var(--line)}
-p+p{margin-top:12px}
-a{color:inherit;text-decoration-color:var(--a);text-decoration-thickness:2px;text-underline-offset:3px}
-.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.btn{padding:11px 20px;border-radius:99px;border:2px solid var(--a);text-decoration:none;font-weight:600}
-.fill{background:var(--a);color:var(--on)}
-:focus-visible{outline:3px solid var(--a);outline-offset:3px}
-.win{--wb:#fff;--wf:#17282a;--wc:#eef2f2;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--wc);color:var(--wf)}
-.win.dark{--wb:#202a2c;--wf:#e8f0f0;--wc:#151d1f}
+html{scroll-behavior:smooth}
+body{font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);overflow-x:hidden}
+a{color:inherit}
+.wrap{max-width:1020px;margin:auto;padding:0 20px}
+.flow{position:fixed;inset:auto 0 0 0;height:46vh;pointer-events:none;opacity:.55;z-index:0}
+.flow path{fill:none;stroke-linecap:round;stroke-dasharray:14 22;animation:arus 7s linear infinite}
+.flow path:nth-child(1){stroke:var(--teal);stroke-width:3}
+.flow path:nth-child(2){stroke:#24998c;stroke-width:2.4;animation-duration:9s}
+.flow path:nth-child(3){stroke:#177a6f;stroke-width:1.8;animation-duration:11s}
+.flow path:nth-child(4){stroke:var(--teal2);stroke-width:1.2;animation-duration:13s}
+@keyframes arus{to{stroke-dashoffset:-360}}
+header,main,footer{position:relative;z-index:1}
+nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0;flex-wrap:wrap;gap:8px}
+.logo{font-size:1.5rem;font-weight:800;letter-spacing:-.03em;text-decoration:none}
+.logo i{color:var(--teal);font-style:normal;animation:denyut 2.6s ease-in-out infinite;display:inline-block}
+@keyframes denyut{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
+nav .taut a{color:var(--mut);text-decoration:none;margin-left:18px;font-size:.95rem;transition:color .2s}
+nav .taut a:hover,nav .taut a.aktif{color:var(--teal)}
+.hero{padding:64px 0 40px}
+.hero .jenis{color:var(--teal);font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:.9rem}
+.hero h1{font-size:clamp(3.2rem,13vw,7.5rem);line-height:.98;font-weight:800;letter-spacing:-.045em;margin-top:8px}
+.hero h1 .kata{display:inline-block;opacity:0;transform:translateY(34px);animation:naik .8s cubic-bezier(.2,.8,.2,1) forwards}
+.hero h1 .kata:nth-child(2){animation-delay:.14s;color:var(--teal)}
+.hero h1 .kata:nth-child(3){animation-delay:.28s}
+@keyframes naik{to{opacity:1;transform:none}}
+.hero p{max-width:640px;color:var(--mut);margin-top:20px;font-size:1.1rem;opacity:0;animation:naik .8s .45s cubic-bezier(.2,.8,.2,1) forwards}
+.garis{width:180px;height:4px;background:var(--teal);border-radius:99px;margin-top:28px;transform-origin:left;animation:memanjang 1.1s .55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes memanjang{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.hero .btns{margin-top:26px}
+.proyek{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;padding:36px 0 12px}
+.kartu{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;opacity:0;transform:translateY(42px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1),border-color .25s}
+.kartu.tampil{opacity:1;transform:none}
+.kartu:hover{transform:translateY(-6px);border-color:var(--teal2)}
+.kartu.fokus{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}
+.kartu .ikon{width:52px;height:52px;border-radius:14px;background:#12211f;display:grid;place-items:center;margin-bottom:16px}
+.kartu .ikon svg{stroke:var(--teal);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.kartu:hover .ikon svg{animation:goyang .6s ease}
+@keyframes goyang{0%,100%{transform:rotate(0)}30%{transform:rotate(-7deg)}65%{transform:rotate(6deg)}}
+.kartu h2{font-size:1.55rem;letter-spacing:-.02em}
+.kartu h2 i{color:var(--teal);font-style:normal}
+.kartu .jenis{color:var(--teal);font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.kartu p{color:var(--mut);margin:10px 0 16px;font-size:.97rem}
+.fakta{list-style:none;padding:0;margin:0 0 20px;font-size:.92rem}
+.fakta li{padding:6px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+.fakta b{color:var(--fg);font-weight:600;text-align:right}
+.fakta span{color:var(--mut)}
+.btns{display:flex;flex-wrap:wrap;gap:9px}
+.btn{display:inline-block;padding:10px 18px;border-radius:99px;border:2px solid var(--teal);text-decoration:none;font-weight:700;font-size:.93rem;transition:transform .18s,background .18s,color .18s;background:none;color:var(--fg);cursor:pointer;font-family:inherit}
+.btn:hover{transform:translateY(-2px)}
+.btn.isi{background:var(--teal);color:#08191b}
+.btn.isi:hover{background:#4fd6c7}
+.btn.polos{border-color:var(--line);color:var(--mut)}
+.btn.polos:hover{color:var(--fg);border-color:var(--teal2)}
+.rilis-info{color:var(--mut);font-size:.85rem;margin:-8px 0 16px}
+.rilis-info b{color:var(--teal);font-weight:700}
+.eko{padding:44px 0 4px}
+.eko h2.judul{font-size:clamp(1.9rem,6vw,2.8rem);letter-spacing:-.03em;line-height:1.1}
+.eko h2.judul i{color:var(--teal);font-style:normal}
+.eko .pengantar{color:var(--mut);max-width:680px;margin-top:12px}
+.jujur{border-left:4px solid var(--teal2);padding:4px 0 4px 18px;color:var(--mut);max-width:760px;margin:34px 0}
+.jujur b{color:var(--fg)}
+.pita{overflow:hidden;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:13px 0;margin:44px 0 0;white-space:nowrap}
+.pita div{display:inline-block;animation:jalan 26s linear infinite;color:var(--mut);font-weight:700;letter-spacing:.06em}
+.pita b{color:var(--teal)}
+@keyframes jalan{to{transform:translateX(-50%)}}
+footer{color:var(--mut);font-size:.9rem;padding:34px 0 110px}
+footer a{color:var(--teal);text-decoration:none}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+/* demo tema + lisensi (halaman Arus) */
+section.blok{padding:44px 0 4px}
+section.blok h2.judul{font-size:clamp(1.9rem,6vw,2.8rem);letter-spacing:-.03em}
+section.blok h2.judul i{color:var(--teal);font-style:normal}
+section.blok p{color:var(--mut);max-width:720px;margin-top:12px}
+section.blok p a{color:var(--teal)}
+.win{--a:#35c4b5;--wb:#20242a;--wf:#e8ecef;--wc:#161a1e;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--wc);color:var(--wf);margin-top:20px;max-width:720px}
+.win.light{--wb:#ffffff;--wf:#17282a;--wc:#eef2f2}
 .tabs{display:flex;align-items:end;gap:6px;padding:8px 10px 0;font-size:.85rem}
 .tab{background:var(--wb);padding:6px 16px;border-radius:10px 10px 0 0}
 .bar{background:var(--wb);padding:8px 10px}
 .omni{background:var(--wc);border-radius:99px;padding:5px 16px;font-size:.85rem}
 .page{text-align:center;padding:40px 16px;transition:background .25s}
-.logo{font-size:3rem;font-weight:800;line-height:1.1}
+.page .logo-besar{font-size:3rem;font-weight:800;line-height:1.1}
+.page .logo-besar span{color:var(--a)}
 .page svg{display:block;margin:2px auto 14px;stroke:var(--a)}
 .search{max-width:340px;margin:16px auto 0;background:var(--wb);border:2px solid var(--a);border-radius:99px;padding:9px;font-size:.9rem}
-.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:16px}
-.presets button{display:flex;align-items:center;gap:8px;font:inherit;font-size:.9rem;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}
-.presets button[aria-pressed=true]{border:2px solid var(--a);padding:7px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:16px;max-width:720px}
+.presets button{display:flex;align-items:center;gap:8px;font:inherit;font-size:.9rem;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}
+.presets button[aria-pressed=true]{border:2px solid var(--teal);padding:7px}
 .sw{width:18px;height:18px;border-radius:50%;flex:none;border:4px solid}
-.pick{display:flex;align-items:center;gap:10px;margin-top:14px}
-.lic{border-left:4px solid var(--a);padding-left:18px;font-size:.92rem;color:var(--mut)}
-button.btn{font:inherit;font-weight:600;background:none;color:inherit;cursor:pointer}
-footer{color:var(--mut);font-size:.9rem;border-top:1px solid var(--line)}
+.pick{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--mut)}
+.lic{border-left:4px solid var(--teal2);padding-left:18px;font-size:.92rem;color:var(--mut);max-width:760px;margin-top:20px}
+.lic p{margin-top:12px}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .hero h1 .kata,.hero p,.kartu{opacity:1;transform:none}
+}
 </style>
 </head>
 <body>
+<svg class="flow" viewBox="0 0 1440 420" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-40 90 C 260 30, 480 150, 760 95 S 1240 40, 1480 100"/>
+  <path d="M-40 170 C 280 110, 520 225, 800 172 S 1260 118, 1480 178"/>
+  <path d="M-40 250 C 300 195, 560 300, 840 250 S 1280 200, 1480 255"/>
+  <path d="M-40 330 C 320 282, 600 375, 880 328 S 1300 285, 1480 335"/>
+</svg>
+
+<div class="wrap">
 <header>
-<h1>Arus<span class="dot">.</span></h1>
-<p>Browser ringan bershell Rust (Tauri v2) buat Windows dan Android. Open source, berlisensi MIT.</p>
-<div class="btns">
-<a class="btn fill" href="https://github.com/epep32/arus-browser/releases/latest">Unduh rilis terbaru</a>
-<a class="btn" href="https://github.com/epep32/arus-browser">Lihat kode sumber</a>
-</div>
+  <nav>
+    <a class="logo" href="#">Arus<i>.</i></a>
+    <div class="taut"><a href="https://epep32.github.io/ArusinOS/">ArusinOS</a><a href="https://epep32.github.io/arus-browser/" class=aktif>Arus</a><a href="https://epep32.github.io/Kursorai/">KursorAI</a><a href="#ekosistem">Ekosistem</a></div>
+  </nav>
+  <div class="hero">
+    <p class="jenis">browser rust · ekosistem arus</p>
+    <h1><span class="kata">Arus.</span> <span class="kata">browser</span> <span class="kata">ringan.</span></h1>
+    <p>Browser bershell Rust buat Windows dan Android: tab sidebar ala Arc, homepage ala Chrome, pengaturan ala Edge, sinkron bookmark lewat akun Google, dan banner update di dalam aplikasi. Open source, lisensi MIT.</p>
+    <div class="garis" aria-hidden="true"></div>
+    <div class="btns">
+      <a class="btn isi" href="https://github.com/epep32/arus-browser/releases/latest">Unduh Arus</a>
+      <a class="btn polos" href="#ekosistem">Lihat ekosistemnya</a>
+    </div>
+  </div>
 </header>
+
 <main>
-<section aria-labelledby="t1">
-<h2 id="t1">Coba ganti warna Arus</h2>
-<div class="win" id="win" aria-label="Simulasi jendela Arus">
-<div class="tabs"><span class="tab">Tab baru ×</span><span>+</span></div>
-<div class="bar"><div class="omni">Cari atau ketik alamat</div></div>
-<div class="page" id="page">
-<div class="logo">Arus<span class="dot">.</span></div>
-<svg width="150" height="14" fill="none" stroke-width="2" aria-hidden="true"><path d="M2 8C30 0 50 14 75 7s48-6 73 0"/></svg>
-<p id="hi">mau ke mana?</p>
-<div class="search">Cari di web</div>
-</div>
-</div>
-<div class="presets" id="presets"></div>
-<label class="pick"><input type="color" id="color" value="#0e7c86"> Pilih warna aksen sendiri</label>
-<div class="btns"><button class="btn" id="reset">Kembali ke bawaan</button></div>
-<p id="status" role="status"></p>
+<section class="proyek" aria-label="Daftar proyek">
+  <article class="kartu fokus" id="arus" data-repo="epep32/arus-browser">
+    <div class="ikon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.5 3 14.5 0 18"/><path d="M12 3c-3 3.5-3 14.5 0 18"/></svg></div>
+    <p class="jenis">browser rust</p>
+    <h2>Arus<i>.</i></h2>
+    <p>Shell Rust (Tauri v2) buat Windows dan Android. Tab sidebar ala Arc, homepage ala Chrome, pengaturan ala Edge, sinkron bookmark lewat akun Google, banner update di dalam aplikasi. Tetap enteng, tetap Arus.</p>
+    <ul class="fakta"><li><span>rilis terbaru</span><b class="versi">v0.2.0-28</b></li><li><span>platform</span><b>Windows + Android</b></li><li><span>sinkron</span><b>bookmark, akun Google</b></li><li><span>extension</span><b>Chrome Web Store</b></li><li><span>lisensi</span><b>MIT</b></li></ul>
+    <p class="rilis-info">versi statis, cek tombol unduh buat yang paling baru.</p>
+    <div class="btns">
+      <a class="btn isi unduh" href="https://github.com/epep32/arus-browser/releases/latest">Unduh Arus</a>
+      <a class="btn polos" href="https://github.com/epep32/arus-browser">Kode sumber</a>
+      
+    </div>
+  </article>
+  <article class="kartu" id="arusinos" data-repo="epep32/ArusinOS">
+    <div class="ikon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 3v13"/><path d="M6 11l6 6 6-6"/><path d="M4 21h16"/></svg></div>
+    <p class="jenis">distro linux</p>
+    <h2>ArusinOS<i>.</i></h2>
+    <p>Turunan Ubuntu, desktop XFCE, taskbar ala Windows, bahasa Indonesia, Arus Browser dan KursorAI bawaan. Buat PC kentang yang masih mau hidup.</p>
+    <ul class="fakta"><li><span>rilis terbaru</span><b class="versi">v0.1.0-21 (build 21)</b></li><li><span>ukuran ISO</span><b>sekitar 1,55 GB</b></li><li><span>ram minimum</span><b>2 GB</b></li><li><span>installer</span><b>Calamares</b></li></ul>
+    <p class="rilis-info">versi statis, cek tombol unduh buat yang paling baru.</p>
+    <div class="btns">
+      <a class="btn isi unduh" href="https://github.com/epep32/ArusinOS/releases/latest">Unduh ISO</a>
+      <a class="btn polos" href="https://github.com/epep32/ArusinOS">Kode sumber</a>
+      <a class="btn polos" href="https://epep32.github.io/ArusinOS/">Situsnya</a>
+    </div>
+  </article>
+  <article class="kartu" id="kursorai" data-repo="epep32/Kursorai">
+    <div class="ikon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M6 3l13 9-7.5 1.5L8 21z"/></svg></div>
+    <p class="jenis">desktop agent</p>
+    <h2>KursorAI<i>.</i></h2>
+    <p>Agent yang lihat layar, mikir pakai Gemini, terus klik dan ngetik sendiri. Ada konfirmasi sebelum klik, jadi nggak asal jalan. Versi Linux-nya ikut dibundel ke ArusinOS.</p>
+    <ul class="fakta"><li><span>rilis terbaru</span><b class="versi">v0.1.0-9 (build 9)</b></li><li><span>model</span><b>Gemini</b></li><li><span>platform</span><b>Windows + Linux di ArusinOS</b></li><li><span>lisensi</span><b>MIT</b></li></ul>
+    <p class="rilis-info">versi statis, cek tombol unduh buat yang paling baru.</p>
+    <div class="btns">
+      <a class="btn isi unduh" href="https://github.com/epep32/Kursorai/releases/latest">Unduh KursorAI</a>
+      <a class="btn polos" href="https://github.com/epep32/Kursorai">Kode sumber</a>
+      <a class="btn polos" href="https://epep32.github.io/Kursorai/">Situsnya</a>
+    </div>
+  </article>
 </section>
-<section>
-<h2>Lisensi MIT</h2>
-<p>Kode Arus bebas dipakai, diubah, dan disebar ulang, asal pemberitahuan copyright dan lisensinya tetap disertakan.</p>
-<p>Lisensi ini hanya untuk kode Arus. WebView2 milik Microsoft dan Android System WebView milik Google, masing-masing punya ketentuan lisensi sendiri.</p>
-<div class="lic" lang="en" style="margin-top:20px"><p>MIT License</p>
-<p>Copyright (c) 2026 epep32 (Alvino)</p>
-<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
-<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
-<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></div>
-<p><a href="https://github.com/epep32/arus-browser/blob/HEAD/LICENSE">Buka berkas LICENSE di GitHub</a></p>
+
+<section class="eko" id="ekosistem" aria-label="Ekosistem Arus">
+  <h2 class="judul">satu ekosistem<i>.</i></h2>
+  <p class="pengantar">Ketiganya bukan proyek lepas: ArusinOS rumahnya, Arus browser bawaannya, KursorAI tangan yang bisa disuruh. Tiga situsnya sama tampilannya, fokusnya beda sesuai proyeknya. Versi di kartu atas ditarik live dari rilis GitHub masing-masing.</p>
+  <div class="proyek">
+    <article class="kartu">
+      <p class="jenis">dibundel di iso</p>
+      <h2>ArusinOS isinya Arus + KursorAI</h2>
+      <p>ISO ArusinOS membundel Arus Browser dan KursorAI, jadi sekali install langsung dapat distro, browser, dan agent-nya. Bundelnya jujur: kalau build salah satu aplikasi gagal di CI, ISO tetap jadi tanpa aplikasi itu dan peringatannya kelihatan di log build, bukan diam-diam hilang.</p>
+    </article>
+    <article class="kartu">
+      <p class="jenis">nyambung di desktop</p>
+      <h2>KursorAI buka situs di Arus</h2>
+      <p>KursorAI punya aksi khusus membuka situs di Arus Browser. Di ArusinOS browser bawaannya memang Arus, jadi perintah kayak "buka youtube" mendaratnya di Arus, bukan browser lain.</p>
+    </article>
+    <article class="kartu">
+      <p class="jenis">sinkron bookmark</p>
+      <h2>Login Google, bookmark ikut</h2>
+      <p>Arus sinkron bookmark lewat server Cloudflare gratis: masuk pakai akun Google sekali per perangkat, sesudah itu otomatis. Jujur aja: yang ikut baru bookmark, riwayat dan tab belum, dan isi di server belum terenkripsi ujung ke ujung.</p>
+    </article>
+  </div>
 </section>
-<section>
-<h2>Kode sumber</h2>
-<p>Semua kode, cara build, dan rilis ada di <a href="https://github.com/epep32/arus-browser">github.com/epep32/arus-browser</a>.</p>
+
+<p class="jujur"><b>status jujur:</b> Arus sudah jalan di PC dan HP, termasuk PC warnet. Sinkron bookmark dan login Google baru lahir dan masih mode tes buat akun yang didaftarkan; isi bookmark di server belum terenkripsi ujung ke ujung. Buat bank dan password utama, pakai Chrome atau Edge dulu sampai Arus lebih matang.</p>
+
+<section class="blok" id="tema" aria-label="Demo tema Arus">
+  <h2 class="judul">coba ganti warna<i>.</i></h2>
+  <p>Arus bisa ganti warna aksen dan backdrop. Ini simulasinya, persis kayak preset di aplikasinya.</p>
+  <div class="win" id="win" aria-label="Simulasi jendela Arus">
+    <div class="tabs"><span class="tab">Tab baru ×</span><span>+</span></div>
+    <div class="bar"><div class="omni">Cari atau ketik alamat</div></div>
+    <div class="page" id="page">
+      <div class="logo-besar">Arus<span>.</span></div>
+      <svg width="150" height="14" fill="none" stroke-width="2" aria-hidden="true"><path d="M2 8C30 0 50 14 75 7s48-6 73 0"/></svg>
+      <p id="hi" style="margin:0 auto">mau ke mana?</p>
+      <div class="search">Cari di web</div>
+    </div>
+  </div>
+  <div class="presets" id="presets"></div>
+  <label class="pick"><input type="color" id="color" value="#35c4b5"> Pilih warna aksen sendiri</label>
+  <div class="btns" style="margin-top:14px"><button class="btn polos" id="reset" type="button">Kembali ke bawaan</button></div>
+  <p id="status" role="status"></p>
 </section>
-<section>
-<h2>Inspirasi dan kredit</h2>
-<p>Arus terinspirasi <a href="https://github.com/madriztra/Madify">Madify</a>, browser ringan Windows bershell Rust. Dari Madify datang ide tab privat/ember yang menutup sendiri, adblock bawaan, DNS terenkripsi, dan preset tema.</p>
-<p>Pola UI juga mengambil referensi dari sidebar tab Arc, halaman awal dan extension Chrome, serta toolbar dan pengaturan Microsoft Edge.</p>
-<p>Arus proyek terpisah: bukan fork Madify atau browser mana pun, tidak berafiliasi dengan pembuatnya, dan seluruh kodenya ditulis sendiri. Terima kasih buat inspirasinya.</p>
+
+<section class="blok" id="lisensi" aria-label="Lisensi MIT">
+  <h2 class="judul">lisensi MIT<i>.</i></h2>
+  <p>Kode Arus bebas dipakai, diubah, dan disebar ulang, asal pemberitahuan copyright dan lisensinya tetap disertakan. Lisensi ini hanya untuk kode Arus. WebView2 milik Microsoft dan Android System WebView milik Google, masing-masing punya ketentuan lisensi sendiri.</p>
+  <div class="lic" lang="en"><p>MIT License</p>
+  <p>Copyright (c) 2026 epep32 (Alvino)</p>
+  <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+  <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+  <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p></div>
+  <p><a href="https://github.com/epep32/arus-browser/blob/HEAD/LICENSE">Buka berkas LICENSE di GitHub</a></p>
 </section>
+
+<section class="blok" id="kredit" aria-label="Inspirasi dan kredit">
+  <h2 class="judul">inspirasi dan kredit<i>.</i></h2>
+  <p>Arus terinspirasi <a href="https://github.com/madriztra/Madify">Madify</a>, browser ringan Windows bershell Rust. Dari Madify datang ide tab privat/ember yang menutup sendiri, adblock bawaan, DNS terenkripsi, dan preset tema.</p>
+  <p>Pola UI juga mengambil referensi dari sidebar tab Arc, halaman awal dan extension Chrome, serta toolbar dan pengaturan Microsoft Edge.</p>
+  <p>Arus proyek terpisah: bukan fork Madify atau browser mana pun, tidak berafiliasi dengan pembuatnya, dan seluruh kodenya ditulis sendiri. Terima kasih buat inspirasinya.</p>
+</section>
+
+<div class="pita" aria-hidden="true"><div>ARUSINOS <b>·</b> ARUS BROWSER <b>·</b> KURSORAI <b>·</b> OPEN SOURCE <b>·</b> MIT <b>·</b> RUST <b>·</b> ARUSINOS <b>·</b> ARUS BROWSER <b>·</b> KURSORAI <b>·</b> OPEN SOURCE <b>·</b> MIT <b>·</b> RUST <b>·</b>&nbsp;</div></div>
 </main>
-<footer>© 2026 epep32 (Alvino). Lisensi MIT.</footer>
+
+<footer>
+  © 2026 epep32 (Alvino). Lisensi MIT buat kode sendiri, paket Ubuntu dan kernel Linux tetap lisensi mereka.
+  Semua proyek ada di <a href="https://github.com/epep32">github.com/epep32</a>.
+</footer>
+</div>
+
 <script>
+// pintu update: versi tiap kartu diambil live dari rilis terbaru GitHub.
+// kalau fetch gagal / kena rate-limit, teks statis di kartu tetap tampil.
+document.querySelectorAll("[data-repo]").forEach(async kartu=>{
+  const repo=kartu.dataset.repo;
+  const versi=kartu.querySelector(".versi");
+  const info=kartu.querySelector(".rilis-info");
+  const unduh=kartu.querySelector(".unduh");
+  try{
+    const ctl=new AbortController();
+    const timer=setTimeout(()=>ctl.abort(),8000);
+    const res=await fetch("https://api.github.com/repos/"+repo+"/releases/latest",{
+      headers:{Accept:"application/vnd.github+json"},signal:ctl.signal});
+    clearTimeout(timer);
+    if(!res.ok) throw new Error("http "+res.status);
+    const rilis=await res.json();
+    if(!rilis.tag_name || typeof rilis.html_url!=="string" ||
+       !rilis.html_url.startsWith("https://github.com/"+repo+"/")) return;
+    versi.textContent=rilis.tag_name;
+    unduh.href=rilis.html_url;
+    const tgl=rilis.published_at
+      ? new Date(rilis.published_at).toLocaleDateString("id-ID",
+          {day:"numeric",month:"long",year:"numeric"})
+      : "";
+    info.innerHTML="rilis terbaru"+(tgl?" <b>"+tgl+"</b>":"")+
+      ", diambil live dari GitHub.";
+  }catch(e){ /* biarin fallback statis */ }
+});
+const kartu=document.querySelectorAll(".kartu");
+if("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+  const io=new IntersectionObserver(es=>{
+    es.forEach((e,i)=>{ if(e.isIntersecting){ setTimeout(()=>e.target.classList.add("tampil"), i*140); io.unobserve(e.target);} });
+  },{threshold:.18});
+  kartu.forEach(k=>io.observe(k));
+}else{
+  kartu.forEach(k=>k.classList.add("tampil"));
+}
+
 const P=[["arus teal",1,"#35c4b5","#12211f"],["tengah malam",1,"#82aaff","#0b1026"],["hutan",1,"#81c995","#10231a"],["senja",1,"#ff9e64","#241423"],["mawar",0,"#d01884","#fce8f1"],["anggur",1,"#c58af9","#21102e"],["samudra",1,"#4dd0e1","#062a3a"],["pasir",0,"#b06000","#f7ead7"],["mint",0,"#0f9d8f","#e0f5ee"],["bara",1,"#ff7043","#26120c"],["grafit",1,"#bdc1c6","#303134"],["salju",0,"#1a73e8","#ffffff"]];
-const $=id=>document.getElementById(id),root=document.documentElement,mq=matchMedia("(prefers-color-scheme:dark)");
-let custom=false;
-function accent(c){
-  const n=parseInt(c.slice(1),16),l=.299*(n>>16)+.587*(n>>8&255)+.114*(n&255);
-  root.style.setProperty("--a",c);
-  root.style.setProperty("--on",l>140?"#08191b":"#fff");
-  $("color").value=c;
-}
+const $=id=>document.getElementById(id);
+function accent(c){$("win").style.setProperty("--a",c);$("color").value=c;}
 function mark(b){document.querySelectorAll("#presets button").forEach(x=>x.setAttribute("aria-pressed",x===b))}
-function reset(){
-  custom=false;root.removeAttribute("style");mark();
-  $("win").classList.toggle("dark",mq.matches);
-  $("page").style.background="";
-  $("color").value=mq.matches?"#4cc3cf":"#0e7c86";
-  $("status").textContent="";
-}
+function resetTema(){mark();$("win").classList.remove("light");$("page").style.background="";accent("#35c4b5");$("status").textContent="";}
 P.forEach(([nama,dark,a,bg])=>{
   const b=document.createElement("button");
   b.type="button";b.setAttribute("aria-pressed",false);
   b.innerHTML=`<span class="sw" style="background:${a};border-color:${bg}"></span>${nama}`;
-  b.onclick=()=>{
-    custom=true;accent(a);mark(b);
-    $("win").classList.toggle("dark",!!dark);
-    $("page").style.background=bg;
-    $("status").textContent="Tema "+nama+" dipakai.";
-  };
+  b.onclick=()=>{accent(a);mark(b);$("win").classList.toggle("light",!dark);$("page").style.background=bg;$("status").textContent="Tema "+nama+" dipakai.";};
   $("presets").append(b);
 });
-$("color").oninput=e=>{custom=true;mark();accent(e.target.value);$("status").textContent="Warna aksen "+e.target.value};
-$("reset").onclick=reset;
-mq.onchange=()=>{if(!custom)reset()};
+$("color").oninput=e=>{mark();accent(e.target.value);$("status").textContent="Warna aksen "+e.target.value};
+$("reset").onclick=resetTema;
 const h=new Date().getHours();
 $("hi").textContent=(h<11?"pagi":h<15?"siang":h<19?"sore":"malam")+(h>=19||h<4?", masih melek?":", mau ke mana?");
-reset();
 </script>
 </body>
 </html>
