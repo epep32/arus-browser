@@ -1028,13 +1028,25 @@ fn sync_disconnect(app: AppHandle) -> SyncStatus {
     sync_status_of(&app, 0)
 }
 
+/// Baris perintah `cmd /C start` buat Windows, URL-nya dikutip utuh.
+/// Tanpa kutip, cmd.exe memotong URL di `&` pertama (pemisah perintah),
+/// jadi query login Google kehilangan response_type dan parameter
+/// sesudahnya -> Error 400 invalid_request dari Google.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn perintah_start_windows(url: &str) -> String {
+    format!("/C start \"\" \"{}\"", url.replace('"', "%22"))
+}
+
 /// Buka URL di browser sistem (bukan tab Arus): halaman login Google
 /// memang harus di browser sistem, bukan webview aplikasi.
 fn open_system_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let hasil = std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .spawn();
+    let hasil = {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .raw_arg(perintah_start_windows(url))
+            .spawn()
+    };
     #[cfg(target_os = "macos")]
     let hasil = std::process::Command::new("open").arg(url).spawn();
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -3240,6 +3252,17 @@ mod tests {
         // Tahun kabisat: 2024-02-29T23:59:59Z, lalu 2024-03-01T00:00:00Z.
         assert_eq!(iso8601_utc(1_709_251_199), "2024-02-29T23:59:59Z");
         assert_eq!(iso8601_utc(1_709_251_200), "2024-03-01T00:00:00Z");
+    }
+
+    #[test]
+    fn url_login_google_dikutip_utuh_buat_cmd_windows() {
+        // Regresi Error 400 "response_type missing": & di query tidak
+        // boleh jadi pemisah perintah cmd.exe.
+        let url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&redirect_uri=y&response_type=code&scope=openid+email+profile&state=z";
+        assert_eq!(
+            perintah_start_windows(url),
+            format!("/C start \"\" \"{url}\"")
+        );
     }
 
     #[cfg(desktop)]
