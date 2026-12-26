@@ -78,4 +78,47 @@ if (existsSync(iconSrc)) {
 } else {
   console.log("ikon Arus belum digenerate, ikon bawaan Capacitor dipakai");
 }
+// 5. update tersedia: tanam nomor build CI ke aset shell, izinkan
+// instal apk update, dan daftarkan FileProvider buat membuka apk
+// hasil unduhan dari cache aplikasi.
+const buildNumber = process.env.GITHUB_RUN_NUMBER || "0";
+const shellIndex = join(androidDir, "app", "src", "main", "assets",
+                        "public", "index.html");
+if (existsSync(shellIndex)) {
+  const shell = readFileSync(shellIndex, "utf8");
+  if (shell.includes("__ARUS_BUILD__")) {
+    writeFileSync(shellIndex, shell.replaceAll("__ARUS_BUILD__", buildNumber));
+    console.log("nomor build ditanam:", buildNumber);
+  }
+}
+let manifest2 = readFileSync(manifestPath, "utf8");
+if (!manifest2.includes("REQUEST_INSTALL_PACKAGES")) {
+  manifest2 = manifest2.replace(
+    "<application",
+    '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application');
+  console.log("izin REQUEST_INSTALL_PACKAGES ditambahkan");
+}
+if (!manifest2.includes(".fileprovider")) {
+  manifest2 = manifest2.replace(
+    "</application>",
+    '        <provider\n' +
+    '            android:name="androidx.core.content.FileProvider"\n' +
+    '            android:authorities="${applicationId}.fileprovider"\n' +
+    '            android:exported="false"\n' +
+    '            android:grantUriPermissions="true">\n' +
+    '            <meta-data\n' +
+    '                android:name="android.support.FILE_PROVIDER_PATHS"\n' +
+    '                android:resource="@xml/file_paths" />\n' +
+    '        </provider>\n' +
+    '    </application>');
+  console.log("FileProvider didaftarkan");
+}
+writeFileSync(manifestPath, manifest2);
+const xmlDir = join(androidDir, "app", "src", "main", "res", "xml");
+mkdirSync(xmlDir, { recursive: true });
+writeFileSync(join(xmlDir, "file_paths.xml"),
+  '<?xml version="1.0" encoding="utf-8"?>\n' +
+  '<paths>\n    <cache-path name="update" path="." />\n</paths>\n');
+console.log("file_paths.xml ditulis");
+
 console.log("prepare-android selesai");

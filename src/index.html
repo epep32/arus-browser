@@ -131,6 +131,15 @@
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   #toast.show { opacity:1; }
+  /* ---- pill update tersedia di toolbar ---- */
+  #update-pill {
+    display:none; align-items:center; gap:6px; flex:none; cursor:pointer;
+    height:30px; padding:0 12px; border-radius:999px; border:none;
+    background:var(--accent); color:#06231f; font-family:inherit;
+    font-size:12px; font-weight:600; white-space:nowrap;
+  }
+  #update-pill.show { display:flex; }
+  #update-pill:disabled { opacity:.65; cursor:default; }
   /* ---- bookmark bar ---- */
   #bookmarks {
     display:flex; align-items:center; gap:2px; padding:2px 10px 4px;
@@ -350,6 +359,7 @@
     <button class="btn" id="ext" title="extension chrome: pasang dari chrome web store"></button>
     <button class="btn" id="palette" title="pengaturan (ctrl+,)"></button>
     <button class="btn" id="theme" title="ganti tema terang/gelap"></button>
+    <button id="update-pill" type="button"></button>
   </div>
   <div id="bookmarks"></div>
   </div>
@@ -1046,6 +1056,61 @@
     try { localStorage.setItem("arus-sync-state", JSON.stringify(status)); } catch (e) {}
   }).catch(() => {});
   invoke("tab_list").then(setTabs);
+
+  // ---- update tersedia: cek saat dibuka + tiap 6 jam ----
+  // Gagal jaringan = diam (update_check mengembalikan null).
+  // Tidak ada unduh diam-diam: pill harus diklik pengguna dulu.
+  let updateInfo = null;
+  let updateSibuk = false;
+  function ukuranMb(bytes) {
+    return (bytes / 1048576).toFixed(1).replace(".", ",") + " mb";
+  }
+  function cekUpdate() {
+    if (updateSibuk) return;
+    invoke("update_check").then(info => {
+      updateInfo = info || null;
+      const pill = $("update-pill");
+      if (!info) { pill.classList.remove("show"); return; }
+      pill.textContent = "update tersedia · build " + info.build +
+        " (" + ukuranMb(info.size) + ")";
+      pill.title = "arus " + info.version + " build " + info.build +
+        " tersedia. klik buat unduh dan pasang, tidak usah ke github.";
+      pill.classList.add("show");
+    }).catch(() => {});
+  }
+  $("update-pill").onclick = () => {
+    if (updateSibuk || !updateInfo) return;
+    updateSibuk = true;
+    const pill = $("update-pill");
+    pill.disabled = true;
+    pill.textContent = "mengunduh update…";
+    invoke("update_install").catch(err => {
+      updateSibuk = false;
+      pill.disabled = false;
+      showToast(String(err));
+      cekUpdate();
+    });
+  };
+  listen("arus-update", (e) => {
+    const d = e.payload || {};
+    const pill = $("update-pill");
+    if (d.status === "unduh" && d.total > 0) {
+      pill.textContent = "mengunduh update " +
+        Math.round(d.done * 100 / d.total) + "%";
+    } else if (d.status === "jalan" || d.status === "selesai") {
+      updateSibuk = false;
+      pill.disabled = false;
+      pill.classList.remove("show");
+      showToast(d.pesan || "update selesai diunduh.");
+    } else if (d.status === "gagal") {
+      updateSibuk = false;
+      pill.disabled = false;
+      showToast(d.pesan || "update gagal, coba lagi ya.");
+      cekUpdate();
+    }
+  });
+  setTimeout(cekUpdate, 4000);
+  setInterval(cekUpdate, 6 * 60 * 60 * 1000);
 </script>
 </body>
 </html>

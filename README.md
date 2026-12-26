@@ -136,6 +136,14 @@ Arus sendiri, konsisten di Windows dan Android (Capacitor):
   Yang disinkron cuma bookmark, bukan riwayat/tab, dan penghapusan
   belum menyebar antar perangkat — batas jujurnya di
   [docs/SINKRON.md](docs/SINKRON.md).
+- **Update tersedia di aplikasi** — Arus PC dan HP (Capacitor) mengecek
+  rilis terbaru saat dibuka dan tiap 6 jam. Kalau ada build lebih baru,
+  muncul tulisan "update tersedia" berisi versi, nomor build, dan
+  ukuran unduhan. Klik tombolnya, installer (PC) atau apk (HP) diunduh
+  langsung dari aplikasi dan dibuka, tidak usah ke GitHub. Tidak ada
+  update diam-diam: unduhan hanya jalan sesudah diklik, dan gagal
+  jaringan tidak menampilkan apa-apa. Catatan: versi pertama yang punya
+  fitur ini tetap harus dipasang manual sekali.
 - **Ekspor/impor bookmark Arus** — di panel sesuaikan, "ekspor
   bookmark" menulis `arus-bookmarks.json` (format `arus-bookmarks`
   versi 1) ke folder Downloads, "impor bookmark arus" membaca file

@@ -413,6 +413,323 @@ fn bookmark_export(app: AppHandle) -> Result<BookmarkExportResult, String> {
     })
 }
 
+// ---------- update tersedia: cek rilis GitHub, unduh dari aplikasi ----------
+// Rilis ditag v<versi>-<nomor build> oleh CI (mis. v0.2.0-32) dan
+// berstatus prerelease, jadi /releases/latest tidak bisa dipakai;
+// yang dicek daftar /releases lalu dipilih build tertinggi.
+// Nomor build aplikasi ini ditanam CI lewat env GITHUB_RUN_NUMBER
+// saat compile (option_env), jadi tidak ada file workflow yang perlu
+// diubah. Build lokal tanpa env itu = build 0 (dianggap paling lama).
+// Aturan: tidak pernah update diam-diam. Aplikasi cuma menampilkan
+// "update tersedia" + versi + ukuran; unduh dan jalankan installer
+// hanya sesudah pengguna mengklik. Gagal jaringan = diam saja.
+
+const UPDATE_API: &str =
+    "https://api.github.com/repos/epep32/arus-browser/releases?per_page=10";
+const UPDATE_ASSET_PREFIX: &str =
+    "https://github.com/epep32/arus-browser/releases/download/";
+
+fn current_build() -> u64 {
+    option_env!("GITHUB_RUN_NUMBER")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+/// "v0.2.0-32" -> ((0,2,0), 32). Tag tanpa -build = build 0.
+fn parse_release_tag(tag: &str) -> Option<((u64, u64, u64), u64)> {
+    let t = tag.trim().trim_start_matches('v');
+    let (ver, build) = match t.rsplit_once('-') {
+        Some((v, b)) => (v, b.parse::<u64>().ok()?),
+        None => (t, 0),
+    };
+    let mut it = ver.split('.');
+    let major: u64 = it.next()?.parse().ok()?;
+    let minor: u64 = it.next().unwrap_or("0").parse().ok()?;
+    let patch: u64 = it.next().unwrap_or("0").parse().ok()?;
+    Some(((major, minor, patch), build))
+}
+
+fn current_version() -> ((u64, u64, u64), u64) {
+    let (ver, _) = parse_release_tag(env!("CARGO_PKG_VERSION"))
+        .unwrap_or(((0, 0, 0), 0));
+    (ver, current_build())
+}
+
+/// Nama aset rilis buat platform ini. None = platform ini belum
+/// punya aset rilis (mis. Linux desktop), jadi tidak ada banner.
+fn update_asset_name() -> Option<&'static str> {
+    #[cfg(target_os = "windows")]
+    {
+        Some("Arus-Browser-Setup.exe")
+    }
+    #[cfg(target_os = "android")]
+    {
+        Some("Arus-Browser.apk")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    {
+        None
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct UpdateInfo {
+    version: String,
+    build: u64,
+    current_build: u64,
+    asset_name: String,
+    size: u64,
+    url: String,
+}
+
+/// Pilih rilis tertinggi dari JSON daftar rilis GitHub dan aset
+/// platform ini. Murni (tanpa jaringan) biar bisa diuji pakai data
+/// rilis asli. None = sudah terbaru / tidak ada aset / data aneh.
+fn pick_update(
+    releases: &serde_json::Value,
+    current: ((u64, u64, u64), u64),
+    asset_name: &str,
+) -> Option<UpdateInfo> {
+    let list = releases.as_array()?;
+    let mut best: Option<(((u64, u64, u64), u64), &serde_json::Value)> = None;
+    for rel in list {
+        if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        let tag = rel.get("tag_name")?.as_str()?;
+        let parsed = parse_release_tag(tag)?;
+        if best.map(|(b, _)| parsed > b).unwrap_or(true) {
+            best = Some((parsed, rel));
+        }
+    }
+    let ((ver, build), rel) = best?;
+    if (ver, build) <= current {
+        return None;
+    }
+    let asset = rel
+        .get("assets")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(asset_name))?;
+    let url = asset.get("browser_download_url")?.as_str()?.to_string();
+    if !url.starts_with(UPDATE_ASSET_PREFIX) {
+        return None;
+    }
+    Some(UpdateInfo {
+        version: format!("{}.{}.{}", ver.0, ver.1, ver.2),
+        build,
+        current_build: current.1,
+        asset_name: asset_name.to_string(),
+        size: asset.get("size").and_then(|s| s.as_u64()).unwrap_or(0),
+        url,
+    })
+}
+
+fn update_check_inner() -> Option<UpdateInfo> {
+    let asset_name = update_asset_name()?;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(20))
+        .user_agent("ArusBrowser-Update")
+        .build();
+    let text = agent
+        .get(UPDATE_API)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .ok()?
+        .into_string()
+        .ok()?;
+    let data: serde_json::Value = serde_json::from_str(&text).ok()?;
+    pick_update(&data, current_version(), asset_name)
+}
+
+/// Cek update. Selalu Ok: gagal jaringan/rate-limit = None (diam),
+/// bukan error yang mengganggu pengguna.
+#[tauri::command]
+fn update_check() -> Option<UpdateInfo> {
+    update_check_inner()
+}
+
+static UPDATE_RUNNING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Unduh installer/apk rilis terbaru lalu jalankan (PC) — hanya
+/// dipanggil sesudah pengguna mengklik tombol update. Kemajuan
+/// dikirim sebagai event "arus-update" {status, done, total, pesan}.
+/// URL tidak diterima dari frontend: dicek ulang di sini dan hanya
+/// aset resmi repo arus-browser yang boleh diunduh.
+#[tauri::command]
+fn update_install(app: AppHandle) -> Result<(), String> {
+    if UPDATE_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("update lagi diunduh, tunggu sebentar ya.".into());
+    }
+    std::thread::spawn(move || {
+        use tauri::Emitter;
+        let kirim = |status: &str, done: u64, total: u64, pesan: &str| {
+            let _ = app.emit(
+                "arus-update",
+                serde_json::json!({
+                    "status": status, "done": done,
+                    "total": total, "pesan": pesan,
+                }),
+            );
+        };
+        let hasil = (|| -> Result<std::path::PathBuf, String> {
+            let info = update_check_inner()
+                .ok_or("tidak ada update yang bisa diunduh sekarang.")?;
+            kirim("unduh", 0, info.size, "mengunduh update…");
+            let dir = app
+                .path()
+                .download_dir()
+                .map_err(|_| "folder unduhan tidak ketemu.".to_string())?;
+            let tujuan = unique_download_path(&dir, &info.asset_name);
+            let agent = ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(15))
+                .user_agent("ArusBrowser-Update")
+                .build();
+            let resp = agent
+                .get(&info.url)
+                .call()
+                .map_err(|e| format!("unduh update gagal ({e}). cek koneksi lalu coba lagi."))?;
+            let mut reader = resp.into_reader();
+            let mut file = std::fs::File::create(&tujuan)
+                .map_err(|e| format!("tidak bisa menulis file update ({e})."))?;
+            let mut buf = [0u8; 64 * 1024];
+            let mut done: u64 = 0;
+            loop {
+                use std::io::{Read, Write};
+                let n = reader
+                    .read(&mut buf)
+                    .map_err(|e| format!("unduh update terputus ({e})."))?;
+                if n == 0 {
+                    break;
+                }
+                file.write_all(&buf[..n])
+                    .map_err(|e| format!("tidak bisa menulis file update ({e})."))?;
+                done += n as u64;
+                kirim("unduh", done, info.size, "mengunduh update…");
+            }
+            drop(file);
+            if info.size > 0 && done != info.size {
+                let _ = std::fs::remove_file(&tujuan);
+                return Err(
+                    "unduhan update tidak utuh, sudah dibuang. coba lagi ya.".into()
+                );
+            }
+            Ok(tujuan)
+        })();
+        match hasil {
+            Ok(path) => {
+                // Jalankan installer (Windows) / buka apk (Android
+                // lewat intent tidak tersedia di shell Tauri, jadi
+                // file-nya di folder unduhan dan pengguna mengetuknya;
+                // versi Capacitor yang membuka apk otomatis).
+                #[cfg(target_os = "windows")]
+                let jalan = std::process::Command::new(&path).spawn().is_ok();
+                #[cfg(not(target_os = "windows"))]
+                let jalan = false;
+                if jalan {
+                    kirim(
+                        "jalan",
+                        0,
+                        0,
+                        "installer update dibuka, ikuti langkahnya ya. arus boleh ditutup.",
+                    );
+                } else {
+                    kirim(
+                        "selesai",
+                        0,
+                        0,
+                        &format!(
+                            "update selesai diunduh ke {}. buka file itu buat memasang.",
+                            path.display()
+                        ),
+                    );
+                }
+            }
+            Err(pesan) => kirim("gagal", 0, 0, &pesan),
+        }
+        UPDATE_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    // Bentuk data rilis asli repo epep32/arus-browser (tag + aset
+    // persis seperti rilis v0.2.0-32 dan sebelumnya).
+    fn rilis_asli() -> serde_json::Value {
+        serde_json::json!([
+            {"tag_name":"v0.2.0-32","draft":false,"prerelease":true,"assets":[
+                {"name":"Arus-Browser-Setup.exe","size":1740800,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser-Setup.exe"},
+                {"name":"Arus-Browser.exe","size":4290560,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser.exe"},
+                {"name":"Arus-Browser.apk","size":27607040,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser.apk"},
+                {"name":"Arus-Browser-Capacitor.apk","size":3104768,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser-Capacitor.apk"}
+            ]},
+            {"tag_name":"v0.2.0-31","draft":false,"prerelease":true,"assets":[
+                {"name":"Arus-Browser-Setup.exe","size":1658880,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-31/Arus-Browser-Setup.exe"}
+            ]},
+            {"tag_name":"v0.2.0-28","draft":false,"prerelease":false,"assets":[
+                {"name":"Arus-Browser-Setup.exe","size":1600000,
+                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-28/Arus-Browser-Setup.exe"}
+            ]}
+        ])
+    }
+
+    #[test]
+    fn parse_tag_rilis() {
+        assert_eq!(parse_release_tag("v0.2.0-32"), Some(((0, 2, 0), 32)));
+        assert_eq!(parse_release_tag("v1.0.0"), Some(((1, 0, 0), 0)));
+        assert_eq!(parse_release_tag("bukan-versi"), None);
+    }
+
+    #[test]
+    fn pilih_update_terbaru_dan_aset_pc() {
+        let info = pick_update(&rilis_asli(), ((0, 2, 0), 31), "Arus-Browser-Setup.exe")
+            .expect("build 32 harus terdeteksi dari build 31");
+        assert_eq!(info.build, 32);
+        assert_eq!(info.version, "0.2.0");
+        assert_eq!(info.size, 1740800);
+        assert!(info.url.ends_with("/v0.2.0-32/Arus-Browser-Setup.exe"));
+    }
+
+    #[test]
+    fn pilih_aset_capacitor_bukan_apk_tauri() {
+        let info = pick_update(
+            &rilis_asli(),
+            ((0, 2, 0), 30),
+            "Arus-Browser-Capacitor.apk",
+        )
+        .expect("aset capacitor harus ketemu");
+        assert!(info.url.ends_with("Arus-Browser-Capacitor.apk"));
+    }
+
+    #[test]
+    fn sudah_terbaru_tidak_ada_banner() {
+        assert!(pick_update(&rilis_asli(), ((0, 2, 0), 32), "Arus-Browser-Setup.exe").is_none());
+        assert!(pick_update(&rilis_asli(), ((0, 2, 0), 99), "Arus-Browser-Setup.exe").is_none());
+    }
+
+    #[test]
+    fn aset_hilang_atau_url_asing_ditolak() {
+        assert!(pick_update(&rilis_asli(), ((0, 2, 0), 1), "Arus-Linux.deb").is_none());
+        let jahat = serde_json::json!([
+            {"tag_name":"v9.9.9-999","draft":false,"assets":[
+                {"name":"Arus-Browser-Setup.exe","size":1,
+                 "browser_download_url":"https://contoh-jahat.example/Arus-Browser-Setup.exe"}
+            ]}
+        ]);
+        assert!(pick_update(&jahat, ((0, 2, 0), 1), "Arus-Browser-Setup.exe").is_none());
+    }
+}
+
 // ---------- sinkron bookmark: server Arus Sync (Cloudflare Workers) ----------
 // Server: GET/PUT /bookmarks dengan header Authorization: Bearer <token>.
 // Token = kunci akun; token yang sama di PC/HP/ArusinOS = data yang sama.
@@ -2722,6 +3039,8 @@ pub fn run() {
         sync_now,
         sync_disconnect,
         sync_google_login,
+        update_check,
+        update_install,
         theme_get,
         theme_set,
         settings_get,

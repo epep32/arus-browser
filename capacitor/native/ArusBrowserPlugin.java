@@ -352,6 +352,94 @@ public class ArusBrowserPlugin extends Plugin {
         });
     }
 
+    /**
+     * Unduh apk update dari rilis resmi arus-browser lalu buka
+     * installer Android. Hanya dipanggil sesudah pengguna mengetuk
+     * tombol "unduh & pasang" di banner update; tidak ada unduh
+     * diam-diam. URL di luar repo resmi ditolak, ukuran dicek
+     * terhadap ukuran aset rilis sebelum installer dibuka.
+     */
+    @PluginMethod
+    public void downloadUpdate(PluginCall call) {
+        String url = call.getString("url", "");
+        long expectedSize = call.getLong("size", 0L);
+        if (url == null || !url.startsWith(
+                "https://github.com/epep32/arus-browser/releases/download/")
+                || !url.endsWith("Arus-Browser-Capacitor.apk")) {
+            call.reject("url update tidak valid");
+            return;
+        }
+        new Thread(() -> {
+            java.io.File tujuan = new java.io.File(
+                    getContext().getCacheDir(), "Arus-Browser-Capacitor.apk");
+            try {
+                java.net.HttpURLConnection conn = (java.net.HttpURLConnection)
+                        new java.net.URL(url).openConnection();
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(60000);
+                conn.setRequestProperty("User-Agent", "ArusBrowser-Update");
+                // GitHub menjawab 302 ke penyimpanan aset; ikuti manual
+                // biar host tujuan tetap https.
+                int kode = conn.getResponseCode();
+                if (kode >= 300 && kode < 400) {
+                    String lokasi = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (lokasi == null || !lokasi.startsWith("https://")) {
+                        call.reject("unduh update gagal (redirect aneh)");
+                        return;
+                    }
+                    conn = (java.net.HttpURLConnection)
+                            new java.net.URL(lokasi).openConnection();
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(60000);
+                    conn.setRequestProperty("User-Agent", "ArusBrowser-Update");
+                    kode = conn.getResponseCode();
+                }
+                if (kode != 200) {
+                    call.reject("unduh update gagal (HTTP " + kode + ")");
+                    return;
+                }
+                long done = 0;
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.FileOutputStream out =
+                             new java.io.FileOutputStream(tujuan)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                    }
+                }
+                if (expectedSize > 0 && done != expectedSize) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tujuan.delete();
+                    call.reject("unduhan update tidak utuh, coba lagi ya");
+                    return;
+                }
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        android.net.Uri uri = androidx.core.content.FileProvider
+                                .getUriForFile(getContext(),
+                                        getContext().getPackageName() + ".fileprovider",
+                                        tujuan);
+                        Intent intent = new Intent(Intent.ACTION_VIEW);
+                        intent.setDataAndType(uri,
+                                "application/vnd.android.package-archive");
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getActivity().startActivity(intent);
+                        call.resolve();
+                    } catch (Exception e) {
+                        call.reject("apk terunduh tapi installer tidak bisa dibuka: "
+                                + e.getMessage());
+                    }
+                });
+            } catch (Exception e) {
+                call.reject("unduh update gagal: " + e.getMessage());
+            }
+        }).start();
+    }
+
     @PluginMethod
     public void createTab(PluginCall call) {
         String id = call.getString("id");

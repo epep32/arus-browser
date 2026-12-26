@@ -211,6 +211,22 @@
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   #toast.show { transform:translateX(-50%); }
+  /* ---------- banner update tersedia ---------- */
+  #update-banner {
+    display:none; align-items:center; gap:10px; padding:8px 12px;
+    background:var(--accent, #35c4b5); color:#06231f; font-size:13px;
+  }
+  #update-banner.show { display:flex; }
+  #update-banner .teks { flex:1; min-width:0; font-weight:600; }
+  #update-banner button {
+    flex:none; border:none; border-radius:999px; padding:7px 14px;
+    background:#06231f; color:#e8ecef; font-family:inherit;
+    font-size:13px; font-weight:600; cursor:pointer;
+  }
+  #update-banner button:disabled { opacity:.6; }
+  #update-banner .tutup {
+    background:none; color:#06231f; padding:7px 6px; font-size:15px;
+  }
   /* ---------- tab privat ---------- */
   .tab.private .fav { background:var(--ember-bg); color:#fff; }
   .tab .priv-badge {
@@ -645,6 +661,11 @@
     </div>
     <div id="progress"><div class="bar" id="progressbar"></div></div>
     <div id="bookmarks"></div>
+    <div id="update-banner">
+      <span class="teks" id="update-teks"></span>
+      <button type="button" id="update-unduh">unduh &amp; pasang</button>
+      <button type="button" class="tutup" id="update-tutup" title="nanti saja">×</button>
+    </div>
     <div id="menu">
       <div class="menu-icons">
         <button id="menu-back" title="kembali"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
@@ -2781,6 +2802,105 @@
     syncStatusTeks("sinkron diputus di hp ini. data di server dan bookmark lokal tidak disentuh.");
   };
   syncStatusTeks();
+
+  /* ---------- update tersedia ---------- */
+  // Nomor build ditanam CI (prepare-android.mjs mengganti
+  // __ARUS_BUILD__ dengan GITHUB_RUN_NUMBER di aset android).
+  // Di browser biasa placeholder tidak terganti = build 0.
+  var ARUS_BUILD = parseInt("__ARUS_BUILD__", 10) || 0;
+  var ARUS_VERSION = [0, 2, 0];
+  var updateInfo = null;
+  var updateSibuk = false;
+  function parseTagRilis(tag) {
+    var m = /^v?(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/.exec(String(tag || "").trim());
+    if (!m) return null;
+    return { ver: [+m[1], +m[2], +m[3]], build: +(m[4] || 0) };
+  }
+  function lebihBaru(a, bVer, bBuild) {
+    for (var i = 0; i < 3; i++) {
+      if (a.ver[i] !== bVer[i]) return a.ver[i] > bVer[i];
+    }
+    return a.build > bBuild;
+  }
+  // Murni biar bisa diuji pakai data rilis asli: pilih rilis
+  // tertinggi + aset Capacitor, null kalau sudah terbaru.
+  function pilihUpdate(releases, ver, build) {
+    if (!Array.isArray(releases)) return null;
+    var best = null;
+    releases.forEach(function (rel) {
+      if (!rel || rel.draft) return;
+      var p = parseTagRilis(rel.tag_name);
+      if (!p) return;
+      if (!best || lebihBaru(p, best.p.ver, best.p.build)) best = { p: p, rel: rel };
+    });
+    if (!best || !lebihBaru(best.p, ver, build)) return null;
+    var aset = (best.rel.assets || []).filter(function (a) {
+      return a && a.name === "Arus-Browser-Capacitor.apk";
+    })[0];
+    if (!aset || String(aset.browser_download_url || "").indexOf(
+        "https://github.com/epep32/arus-browser/releases/download/") !== 0) {
+      return null;
+    }
+    return {
+      version: best.p.ver.join("."), build: best.p.build,
+      size: aset.size || 0, url: aset.browser_download_url
+    };
+  }
+  function cekUpdate() {
+    if (updateSibuk) return;
+    // Gagal jaringan/rate-limit = diam saja, banner tidak muncul.
+    fetch("https://api.github.com/repos/epep32/arus-browser/releases?per_page=10", {
+      headers: { "Accept": "application/vnd.github+json" }
+    }).then(function (r) {
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    }).then(function (data) {
+      updateInfo = pilihUpdate(data, ARUS_VERSION, ARUS_BUILD);
+      var banner = $("update-banner");
+      if (!updateInfo) {
+        banner.classList.remove("show");
+      } else {
+        $("update-teks").textContent = "update tersedia · arus " +
+          updateInfo.version + " build " + updateInfo.build + " (" +
+          (updateInfo.size / 1048576).toFixed(1).replace(".", ",") + " mb)";
+        banner.classList.add("show");
+      }
+      updateInset();
+    }).catch(function () {});
+  }
+  $("update-tutup").onclick = function () {
+    $("update-banner").classList.remove("show");
+    updateInset();
+  };
+  $("update-unduh").onclick = function () {
+    if (updateSibuk || !updateInfo) return;
+    if (!Native || !Native.downloadUpdate) {
+      toast("unduh update cuma jalan di aplikasi arus hp.");
+      return;
+    }
+    updateSibuk = true;
+    var tombol = $("update-unduh");
+    tombol.disabled = true;
+    tombol.textContent = "mengunduh…";
+    Native.downloadUpdate({ url: updateInfo.url, size: updateInfo.size })
+      .then(function () {
+        // Installer android sudah dibuka plugin native.
+        tombol.textContent = "unduh & pasang";
+        tombol.disabled = false;
+        updateSibuk = false;
+        $("update-banner").classList.remove("show");
+        updateInset();
+      })
+      .catch(function (e) {
+        tombol.textContent = "unduh & pasang";
+        tombol.disabled = false;
+        updateSibuk = false;
+        toast("update gagal: " +
+          (e && e.message ? e.message : "cek koneksi lalu coba lagi."));
+      });
+  };
+  setTimeout(cekUpdate, 4000);
+  setInterval(cekUpdate, 6 * 60 * 60 * 1000);
 
   /* ---------- mulai ---------- */
   applySettings();
