@@ -1,7 +1,7 @@
 [package]
 name = "arus"
 version = "0.2.0"
-description = "Arus Browser — browser ringan bershell Rust, engine Chromium (WebView2 / Android WebView)"
+description = "Arusin Browser — browser ringan bershell Rust, engine Chromium (WebView2 / Android WebView)"
 authors = ["epep32"]
 edition = "2021"
 

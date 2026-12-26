@@ -1,4 +1,4 @@
-# Arus Browser
+# Arusin Browser
 
 Browser ringan bershell **Rust** (Tauri v2), dibuat buat Windows (`.exe`) dan Android (`.apk`).
 
@@ -149,7 +149,7 @@ Arus sendiri, konsisten di Windows dan Android (Capacitor):
   versi 1) ke folder Downloads, "impor bookmark arus" membaca file
   itu di Arus lain lalu merge dedupe. Ini buat cadangan manual.
 - **Buka URL dari luar (desktop)** — Arus menerima URL sebagai argumen
-  proses, jadi aplikasi lain (misalnya KursorAI) dan terminal bisa
+  proses, jadi aplikasi lain (misalnya KursorinAI) dan terminal bisa
   menyuruh Arus membuka halaman: `arus https://contoh.com` atau
   `arus --open https://contoh.com`. Cuma http/https yang dibuka,
   argumen lain diabaikan dengan aman; tab sesi sebelumnya tetap
@@ -199,11 +199,11 @@ proses/jendela baru, bukan tab baru di jendela yang lama.
 
 Arus bagian dari ekosistem kecil buatan sendiri:
 
-- **ArusinOS** — distro Linux turunan Ubuntu dengan Arus Browser
+- **ArusinOS** — distro Linux turunan Ubuntu dengan Arusin Browser
   terpasang bawaan.
-- **Arus Browser** — browser ini; di ArusinOS dia browser bawaannya,
+- **Arusin Browser** — browser ini; di ArusinOS dia browser bawaannya,
   di Windows/Android dia berdiri sendiri.
-- **KursorAI** — agen desktop yang bisa menyuruh Arus membuka URL
+- **KursorinAI** — agen desktop yang bisa menyuruh Arus membuka URL
   lewat argumen proses di atas (`arus --open <url>`).
 
 Situs ekosistemnya: <https://epep32.github.io/ArusinOS/>
@@ -302,7 +302,7 @@ ditulis sendiri. Terima kasih buat inspirasinya.
 
 ## Lisensi
 
-Arus Browser adalah perangkat lunak open source berlisensi
+Arusin Browser adalah perangkat lunak open source berlisensi
 [MIT](LICENSE) — bebas dipakai, diubah, dan disebar ulang, asal
 pemberitahuan copyright dan lisensinya tetap disertakan.
 

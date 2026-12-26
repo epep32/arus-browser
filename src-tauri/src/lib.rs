@@ -425,9 +425,13 @@ fn bookmark_export(app: AppHandle) -> Result<BookmarkExportResult, String> {
 // hanya sesudah pengguna mengklik. Gagal jaringan = diam saja.
 
 const UPDATE_API: &str =
-    "https://api.github.com/repos/epep32/arus-browser/releases?per_page=10";
-const UPDATE_ASSET_PREFIX: &str =
-    "https://github.com/epep32/arus-browser/releases/download/";
+    "https://api.github.com/repos/epep32/arusin-browser/releases?per_page=10";
+// Nama repo baru + lama (sebelum rename) sama-sama diterima, supaya
+// update tetap jalan di masa transisi rename repo.
+const UPDATE_ASSET_PREFIXES: [&str; 2] = [
+    "https://github.com/epep32/arusin-browser/releases/download/",
+    "https://github.com/epep32/arus-browser/releases/download/",
+];
 
 fn current_build() -> u64 {
     option_env!("GITHUB_RUN_NUMBER")
@@ -512,7 +516,7 @@ fn pick_update(
         .iter()
         .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(asset_name))?;
     let url = asset.get("browser_download_url")?.as_str()?.to_string();
-    if !url.starts_with(UPDATE_ASSET_PREFIX) {
+    if !UPDATE_ASSET_PREFIXES.iter().any(|p| url.starts_with(p)) {
         return None;
     }
     Some(UpdateInfo {
@@ -658,27 +662,27 @@ fn update_install(app: AppHandle) -> Result<(), String> {
 mod update_tests {
     use super::*;
 
-    // Bentuk data rilis asli repo epep32/arus-browser (tag + aset
+    // Bentuk data rilis asli repo epep32/arusin-browser (tag + aset
     // persis seperti rilis v0.2.0-32 dan sebelumnya).
     fn rilis_asli() -> serde_json::Value {
         serde_json::json!([
             {"tag_name":"v0.2.0-32","draft":false,"prerelease":true,"assets":[
                 {"name":"Arus-Browser-Setup.exe","size":1740800,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser-Setup.exe"},
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-32/Arus-Browser-Setup.exe"},
                 {"name":"Arus-Browser.exe","size":4290560,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser.exe"},
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-32/Arus-Browser.exe"},
                 {"name":"Arus-Browser.apk","size":27607040,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser.apk"},
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-32/Arus-Browser.apk"},
                 {"name":"Arus-Browser-Capacitor.apk","size":3104768,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-32/Arus-Browser-Capacitor.apk"}
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-32/Arus-Browser-Capacitor.apk"}
             ]},
             {"tag_name":"v0.2.0-31","draft":false,"prerelease":true,"assets":[
                 {"name":"Arus-Browser-Setup.exe","size":1658880,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-31/Arus-Browser-Setup.exe"}
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-31/Arus-Browser-Setup.exe"}
             ]},
             {"tag_name":"v0.2.0-28","draft":false,"prerelease":false,"assets":[
                 {"name":"Arus-Browser-Setup.exe","size":1600000,
-                 "browser_download_url":"https://github.com/epep32/arus-browser/releases/download/v0.2.0-28/Arus-Browser-Setup.exe"}
+                 "browser_download_url":"https://github.com/epep32/arusin-browser/releases/download/v0.2.0-28/Arus-Browser-Setup.exe"}
             ]}
         ])
     }
@@ -2925,7 +2929,7 @@ fn apply_webview2_args() {
 }
 
 // ---------- buka URL dari luar: argumen CLI (desktop) ----------
-// Jembatan buat aplikasi lain (misal KursorAI) dan terminal:
+// Jembatan buat aplikasi lain (misal KursorinAI) dan terminal:
 //   arus https://contoh.com
 //   arus --open https://contoh.com   (juga --open=https://...)
 // Cuma http/https berhost valid yang dibuka; argumen lain diabaikan
@@ -3237,7 +3241,7 @@ pub fn run() {
 
     builder
         .run(tauri::generate_context!())
-        .expect("gagal menjalankan Arus Browser");
+        .expect("gagal menjalankan Arusin Browser");
 }
 
 #[cfg(test)]

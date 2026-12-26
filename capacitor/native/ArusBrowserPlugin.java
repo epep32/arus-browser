@@ -363,8 +363,10 @@ public class ArusBrowserPlugin extends Plugin {
     public void downloadUpdate(PluginCall call) {
         String url = call.getString("url", "");
         long expectedSize = call.getLong("size", 0L);
-        if (url == null || !url.startsWith(
-                "https://github.com/epep32/arus-browser/releases/download/")
+        if (url == null || !(url.startsWith(
+                "https://github.com/epep32/arusin-browser/releases/download/")
+                || url.startsWith(
+                "https://github.com/epep32/arus-browser/releases/download/"))
                 || !url.endsWith("Arus-Browser-Capacitor.apk")) {
             call.reject("url update tidak valid");
             return;
