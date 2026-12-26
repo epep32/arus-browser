@@ -245,6 +245,7 @@ fn bookmark_add(app: AppHandle, title: String, url: String) -> Vec<Bookmark> {
     if !list.iter().any(|b| b.url == url) {
         list.push(Bookmark { title, url });
         save_bookmarks(&app, &list);
+        maybe_auto_sync(&app);
     }
     list
 }
@@ -254,6 +255,7 @@ fn bookmark_remove(app: AppHandle, url: String) -> Vec<Bookmark> {
     let mut list = load_bookmarks(&app);
     list.retain(|b| b.url != url);
     save_bookmarks(&app, &list);
+    maybe_auto_sync(&app);
     list
 }
 
@@ -327,6 +329,7 @@ fn bookmark_import(app: AppHandle, items: Vec<Bookmark>) -> usize {
     }
     if masuk > 0 {
         save_bookmarks(&app, &list);
+        maybe_auto_sync(&app);
     }
     masuk
 }
@@ -408,6 +411,293 @@ fn bookmark_export(app: AppHandle) -> Result<BookmarkExportResult, String> {
         path: tujuan.to_string_lossy().to_string(),
         count,
     })
+}
+
+// ---------- sinkron bookmark: server Arus Sync (Cloudflare Workers) ----------
+// Server: GET/PUT /bookmarks dengan header Authorization: Bearer <token>.
+// Token = kunci akun; token yang sama di PC/HP/ArusinOS = data yang sama.
+// Token cuma disimpan lokal di sync.json (app data dir), tidak pernah
+// ikut ekspor, log, atau repo. Merge = gabungan dedupe per URL: sinkron
+// tidak pernah menghapus bookmark lokal diam-diam. Konsekuensi jujurnya:
+// penghapusan belum menyebar antar perangkat (belum ada tombstone),
+// bookmark yang dihapus di satu mesin bisa balik dari server.
+
+const SYNC_URL: &str = "https://arus-sync.alvinor803.workers.dev/bookmarks";
+const SYNC_MAX_BYTES: usize = 512 * 1024;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct SyncState {
+    #[serde(default)]
+    token: String,
+    /// ISO 8601 UTC sinkron sukses terakhir; kosong = belum pernah.
+    #[serde(default)]
+    last_sync: String,
+    #[serde(default)]
+    last_count: usize,
+}
+
+#[derive(Clone, Serialize)]
+struct SyncStatus {
+    configured: bool,
+    last_sync: String,
+    count: usize,
+    /// Bookmark baru yang masuk dari server pada sinkron ini.
+    added: usize,
+}
+
+fn load_sync_state(app: &AppHandle) -> SyncState {
+    data_file(app, "sync.json")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_sync_state(app: &AppHandle, st: &SyncState) {
+    if let Some(p) = data_file(app, "sync.json") {
+        if let Ok(s) = serde_json::to_string_pretty(st) {
+            let _ = std::fs::write(p, s);
+        }
+    }
+}
+
+fn sync_status_of(app: &AppHandle, added: usize) -> SyncStatus {
+    let st = load_sync_state(app);
+    SyncStatus {
+        configured: st.token.trim().len() >= 16,
+        last_sync: st.last_sync,
+        count: load_bookmarks(app).len(),
+        added,
+    }
+}
+
+/// Gabungan lokal + server, dedupe per URL persis. Lokal menang buat
+/// judul; dari server cuma http/https yang diambil (judul dipotong).
+/// Tidak ada yang dihapus.
+fn merge_bookmarks(local: Vec<Bookmark>, remote: Vec<Bookmark>) -> (Vec<Bookmark>, usize) {
+    let mut merged = local;
+    let mut added = 0usize;
+    for item in remote.into_iter().take(5000) {
+        let url = item.url.trim().to_string();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            continue;
+        }
+        if merged.iter().any(|b| b.url == url) {
+            continue;
+        }
+        let title = item.title.trim();
+        let title = if title.is_empty() {
+            url.trim_start_matches("https://")
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap_or("bookmark")
+                .trim_start_matches("www.")
+                .to_string()
+        } else {
+            title.chars().take(200).collect()
+        };
+        merged.push(Bookmark { title, url });
+        added += 1;
+    }
+    (merged, added)
+}
+
+fn sync_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(10))
+        .timeout_read(std::time::Duration::from_secs(20))
+        .timeout_write(std::time::Duration::from_secs(15))
+        .user_agent("ArusBrowser-Sync")
+        .build()
+}
+
+fn sync_http_error(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(401, _) => {
+            "token sinkron ditolak server. cek lagi tokennya, harus sama persis di semua perangkat."
+                .into()
+        }
+        ureq::Error::Status(413, _) => {
+            "bookmark kegedean buat server sinkron (maks 512 kb).".into()
+        }
+        ureq::Error::Status(code, _) => format!("server sinkron lagi bermasalah (HTTP {code})."),
+        ureq::Error::Transport(t) => {
+            format!("tidak bisa nyambung ke server sinkron ({t}). cek koneksi internet.")
+        }
+    }
+}
+
+/// Satu putaran sinkron: ambil dari server, merge dedupe ke lokal,
+/// kirim hasil gabungan balik ke server. Blokir jaringan, jadi
+/// panggil dari spawn_blocking / thread, bukan thread UI.
+fn sync_run(app: &AppHandle) -> Result<SyncStatus, String> {
+    let mut st = load_sync_state(app);
+    let token = st.token.trim().to_string();
+    if token.len() < 16 {
+        return Err("token sinkron belum diisi. tempel tokennya dulu di pengaturan sinkron.".into());
+    }
+    let agent = sync_agent();
+    let auth = format!("Bearer {token}");
+    let resp = agent
+        .get(SYNC_URL)
+        .set("Authorization", &auth)
+        .call()
+        .map_err(sync_http_error)?;
+    let text = resp
+        .into_string()
+        .map_err(|_| "jawaban server sinkron tidak kebaca.".to_string())?;
+    let data: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|_| "jawaban server sinkron tidak kebaca.".to_string())?;
+    let remote: Vec<Bookmark> = data
+        .get("bookmarks")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
+
+    // Merge + simpan lokal di bawah kunci file biar tidak tabrakan
+    // sama bookmark_add/remove yang jalan barengan.
+    let (merged, added) = {
+        let _guard = FILE_LOCK.lock().unwrap();
+        let (merged, added) = merge_bookmarks(load_bookmarks(app), remote);
+        save_bookmarks(app, &merged);
+        (merged, added)
+    };
+
+    let payload: Vec<Bookmark> = merged
+        .iter()
+        .filter(|b| b.url.starts_with("http://") || b.url.starts_with("https://"))
+        .cloned()
+        .collect();
+    let body = serde_json::json!({ "bookmarks": payload });
+    let text = serde_json::to_string(&body)
+        .map_err(|_| "gagal menyusun data sinkron.".to_string())?;
+    if text.len() > SYNC_MAX_BYTES {
+        return Err("bookmark kegedean buat server sinkron (maks 512 kb).".into());
+    }
+    agent
+        .put(SYNC_URL)
+        .set("Authorization", &auth)
+        .set("Content-Type", "application/json")
+        .send_string(&text)
+        .map_err(sync_http_error)?;
+
+    st.last_sync = iso8601_utc(unix_now());
+    st.last_count = merged.len();
+    save_sync_state(app, &st);
+    // Strip UI segarkan bookmark bar tanpa restart.
+    {
+        use tauri::Emitter;
+        let _ = app.emit("arus-bookmarks-changed", merged.len());
+    }
+    Ok(sync_status_of(app, added))
+}
+
+static SYNC_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Auto-sinkron sesudah bookmark berubah, kalau token terisi.
+/// Diam-diam di latar; gagal (offline dsb.) tidak mengganggu browsing,
+/// status terakhir tetap kelihatan di pengaturan.
+fn maybe_auto_sync(app: &AppHandle) {
+    if load_sync_state(app).token.trim().len() < 16 {
+        return;
+    }
+    if SYNC_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Jeda sebentar biar perubahan beruntun (impor banyak) jadi
+        // satu putaran, bukan satu request per bookmark.
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let _ = sync_run(&app);
+        SYNC_RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+
+    fn bm(title: &str, url: &str) -> Bookmark {
+        Bookmark {
+            title: title.into(),
+            url: url.into(),
+        }
+    }
+
+    #[test]
+    fn merge_gabungan_dedupe_tidak_menghapus() {
+        let lokal = vec![
+            bm("tes a", "https://example.com/a"),
+            bm("sama lokal", "https://example.com/sama"),
+        ];
+        let server = vec![
+            bm("sama server", "https://example.com/sama"),
+            bm("tes b", "https://example.com/b"),
+            bm("jahat", "javascript:alert(1)"),
+        ];
+        let (hasil, added) = merge_bookmarks(lokal, server);
+        assert_eq!(added, 1);
+        assert_eq!(hasil.len(), 3);
+        // Judul lokal menang, tidak ada yang terhapus.
+        assert_eq!(hasil[1].title, "sama lokal");
+        assert!(hasil.iter().all(|b| b.url.starts_with("https://")));
+    }
+}
+
+#[tauri::command]
+fn sync_status(app: AppHandle) -> SyncStatus {
+    sync_status_of(&app, 0)
+}
+
+/// Simpan token lokal lalu langsung sinkron sekali buat membuktikan
+/// tokennya diterima server. Token salah = tidak disimpan.
+#[tauri::command]
+async fn sync_connect(app: AppHandle, token: String) -> Result<SyncStatus, String> {
+    let token = token.trim().to_string();
+    if token.len() < 16 {
+        return Err("token sinkron kependekan (min 16 karakter). tempel token lengkapnya.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut st = load_sync_state(&app);
+        let lama = st.token.clone();
+        st.token = token;
+        save_sync_state(&app, &st);
+        match sync_run(&app) {
+            Ok(status) => Ok(status),
+            Err(e) => {
+                // Token ditolak server = tempelan salah, kembalikan
+                // token lama biar sinkron yang sudah jalan tidak rusak.
+                // Gagal jaringan bukan salah token, token baru tetap
+                // disimpan dan auto-sinkron nyoba lagi nanti.
+                if e.contains("ditolak server") {
+                    let mut st = load_sync_state(&app);
+                    st.token = lama;
+                    save_sync_state(&app, &st);
+                }
+                Err(e)
+            }
+        }
+    })
+    .await
+    .map_err(|_| "sinkron gagal jalan.".to_string())?
+}
+
+#[tauri::command]
+async fn sync_now(app: AppHandle) -> Result<SyncStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || sync_run(&app))
+        .await
+        .map_err(|_| "sinkron gagal jalan.".to_string())?
+}
+
+/// Putuskan sinkron di perangkat ini saja: token lokal dihapus,
+/// data di server dan bookmark lokal tidak disentuh.
+#[tauri::command]
+fn sync_disconnect(app: AppHandle) -> SyncStatus {
+    let mut st = load_sync_state(&app);
+    st.token = String::new();
+    save_sync_state(&app, &st);
+    sync_status_of(&app, 0)
 }
 
 // ---------- riwayat & unduhan: JSON di app data dir ----------
@@ -2317,6 +2607,10 @@ pub fn run() {
         bookmark_remove,
         bookmark_import,
         bookmark_export,
+        sync_status,
+        sync_connect,
+        sync_now,
+        sync_disconnect,
         theme_get,
         theme_set,
         settings_get,
@@ -2337,6 +2631,9 @@ pub fn run() {
             layout: Mutex::new(LayoutCfg::default()),
         })
         .setup(|app| {
+            // Sinkron bookmark sekali pas mulai (kalau token terisi),
+            // biar bookmark dari perangkat lain langsung masuk.
+            maybe_auto_sync(app.handle());
             use tauri::{LogicalPosition, LogicalSize, WebviewBuilder, WebviewUrl, WindowBuilder};
             let window = WindowBuilder::new(app, "main")
                 .title("Arus")

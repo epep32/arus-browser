@@ -996,6 +996,30 @@
               JSON.stringify({ ts: ekspor.ts, ok: false, error: String(err) }));
           });
       }
+      const sinkron = JSON.parse(localStorage.getItem("arus-sync-request") || "null");
+      if (bridgeBaru("sync", sinkron)) {
+        // Token cuma numpang di jembatan: hapus dari localStorage
+        // begitu dibaca, yang persisten cuma sync.json lokal di Rust.
+        localStorage.removeItem("arus-sync-request");
+        const perintah = sinkron.action === "connect"
+          ? invoke("sync_connect", { token: sinkron.token || "" })
+          : sinkron.action === "disconnect"
+            ? invoke("sync_disconnect")
+            : invoke("sync_now");
+        perintah
+          .then(status => {
+            localStorage.setItem("arus-sync-state", JSON.stringify(status));
+            localStorage.setItem("arus-sync-result",
+              JSON.stringify({ ts: sinkron.ts, ok: true,
+                count: status.count, added: status.added || 0 }));
+            return invoke("bookmark_list");
+          })
+          .then(list => { bookmarks = list; renderBookmarks(); renderStar(); })
+          .catch(err => {
+            localStorage.setItem("arus-sync-result",
+              JSON.stringify({ ts: sinkron.ts, ok: false, error: String(err) }));
+          });
+      }
     } catch (e) {}
   }, 400);
 
@@ -1006,8 +1030,19 @@
     else if (d.status === "gagal") showToast("unduhan gagal: " + (d.name || ""));
   });
   listen("arus-state", (e) => setTabs(e.payload));
+  // Auto-sinkron di Rust selesai: segarkan bookmark bar + status
+  // sinkron yang dibaca halaman pengaturan.
+  listen("arus-bookmarks-changed", () => {
+    invoke("bookmark_list").then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+    invoke("sync_status").then(status => {
+      try { localStorage.setItem("arus-sync-state", JSON.stringify(status)); } catch (e) {}
+    }).catch(() => {});
+  });
   invoke("settings_get").then(s => applySettings(s, false));
   invoke("bookmark_list").then(list => { bookmarks = list; renderBookmarks(); renderStar(); });
+  invoke("sync_status").then(status => {
+    try { localStorage.setItem("arus-sync-state", JSON.stringify(status)); } catch (e) {}
+  }).catch(() => {});
   invoke("tab_list").then(setTabs);
 </script>
 </body>

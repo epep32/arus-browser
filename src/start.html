@@ -238,7 +238,7 @@
   }
   .toggle-row input { margin-top:2px; width:16px; height:16px; accent-color:var(--accent); flex:none; }
   .toggle-row .sub { margin:2px 0 0; }
-  #dns-provider, #bookmark-import-file {
+  #dns-provider, #bookmark-import-file, .sync-token-input {
     width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
     outline:none; font-family:inherit;
@@ -491,8 +491,18 @@
     <input type="file" id="bookmark-import-file" accept=".html,.htm,text/html">
     <p class="sub" id="bookmark-import-status" style="margin:8px 0 0"></p>
 
-    <h3>ekspor/impor bookmark (fondasi sinkron)</h3>
-    <p class="sub" style="margin-bottom:10px">sinkron akun belum jalan, belum ada servernya. ini fondasinya: ekspor bookmark jadi file <code>arus-bookmarks.json</code> di folder downloads buat cadangan atau pindah ke arus lain, lalu impor file itu di arus tujuan. yang sudah ada tidak dobel. khusus windows.</p>
+    <h3>sinkron bookmark</h3>
+    <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos, bookmark-nya nyambung lewat server arus sync. token cuma disimpan lokal di perangkat ini, jangan dibagikan. yang disinkron cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
+    <input class="sync-token-input" id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+    <div class="row">
+      <button class="btn-primary" id="sync-connect" type="button">simpan token &amp; sinkron</button>
+      <button class="btn-ghost" id="sync-now" type="button">sinkron sekarang</button>
+      <button class="btn-ghost" id="sync-disconnect" type="button">putuskan</button>
+    </div>
+    <p class="sub" id="sync-status" style="margin:8px 0 0">memeriksa status sinkron...</p>
+
+    <h3>ekspor/impor bookmark</h3>
+    <p class="sub" style="margin-bottom:10px">cadangan manual: ekspor bookmark jadi file <code>arus-bookmarks.json</code> di folder downloads, lalu impor file itu di arus tujuan. yang sudah ada tidak dobel.</p>
     <div class="row" style="margin-top:0">
       <button class="btn-primary" id="bookmark-export" type="button">ekspor bookmark</button>
       <button class="btn-ghost" id="bookmark-arus-import" type="button">impor bookmark arus</button>
@@ -573,6 +583,7 @@
           <button type="button" data-settings-cat="umum">umum</button>
           <button type="button" data-settings-cat="tampilan">tampilan</button>
           <button type="button" data-settings-cat="privasi">privasi</button>
+          <button type="button" data-settings-cat="sinkron">sinkron</button>
           <button type="button" data-settings-cat="unduhan">unduhan</button>
           <button type="button" data-settings-cat="extension">extension</button>
           <button type="button" data-settings-cat="tentang">tentang</button>
@@ -696,6 +707,22 @@
           <div class="settings-card">
             <h4>tab privat/ember</h4>
             <p class="sub">tab incognito berumur 5-60 menit yang menutup sendiri: tidak masuk riwayat, sesi, bookmark, dan extension mati di dalamnya. bukan anonim — situs tetap melihat ip kamu. buka dari tombol api di toolbar atau ctrl+shift+n.</p>
+          </div>
+        </section>
+
+                <section class="settings-section" data-settings-section="sinkron">
+          <h3>sinkron</h3>
+          <p class="sub">bookmark yang sama di semua perangkat arus kamu.</p>
+          <div class="settings-card">
+            <h4>sinkron bookmark</h4>
+            <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos. token itu kunci akunmu: cuma disimpan lokal di perangkat ini, jangan dibagikan ke siapa pun. yang disinkron cuma bookmark, bukan riwayat atau tab. sesudah token tersimpan, sinkron jalan otomatis tiap bookmark berubah dan tiap arus dibuka. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
+            <input class="sync-token-input" id="sync-token-settings" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+            <div class="row">
+              <button class="btn-primary" id="sync-connect-settings" type="button">simpan token &amp; sinkron</button>
+              <button class="btn-ghost" id="sync-now-settings" type="button">sinkron sekarang</button>
+              <button class="btn-ghost" id="sync-disconnect-settings" type="button">putuskan</button>
+            </div>
+            <p class="sub" id="sync-status-settings" style="margin-top:8px">memeriksa status sinkron...</p>
           </div>
         </section>
 
@@ -927,7 +954,104 @@
         body.style.color = "#1f1f1f";
       }
     }
-    document.querySelectorAll("#theme-seg button, #theme-seg-settings button, #setup-theme-choices .theme-choice").forEach(b => {
+    // Sinkron bookmark: halaman ini tanpa IPC, jadi permintaan lewat
+  // jembatan localStorage ke strip UI (yang meneruskan ke command
+  // sync_* di Rust). Token cuma numpang lewat jembatan sesaat lalu
+  // dihapus strip; yang persisten cuma sync.json lokal punya Rust.
+  // Status dibaca dari "arus-sync-state" yang ditulis strip.
+  (function () {
+    const sets = ["", "-settings"].map(suffix => ({
+      token: $("sync-token" + suffix),
+      connect: $("sync-connect" + suffix),
+      now: $("sync-now" + suffix),
+      disconnect: $("sync-disconnect" + suffix),
+      status: $("sync-status" + suffix),
+    })).filter(x => x.token && x.status);
+    let menunggu = null; // { ts, set }
+    let tahanPesan = null; // { set, sampai } pesan hasil jangan ditimpa refresh
+    function teksStatus(st) {
+      if (!st) return "memeriksa status sinkron...";
+      if (!st.configured) return "sinkron belum aktif. tempel tokennya lalu simpan.";
+      const kapan = st.last_sync
+        ? "terakhir sinkron " + st.last_sync.replace("T", " ").replace("Z", " utc")
+        : "belum pernah sinkron";
+      return "sinkron aktif, " + st.count + " bookmark, " + kapan + ".";
+    }
+    function segarkan() {
+      let st = null;
+      try { st = JSON.parse(localStorage.getItem("arus-sync-state") || "null"); } catch (e) {}
+      for (const set of sets) {
+        const ditahan = tahanPesan && tahanPesan.set === set && Date.now() < tahanPesan.sampai;
+        if ((!menunggu || menunggu.set !== set) && !ditahan) {
+          set.status.textContent = teksStatus(st);
+        }
+        const aktif = !!(st && st.configured);
+        set.now.disabled = !aktif;
+        set.disconnect.disabled = !aktif;
+        set.token.placeholder = aktif
+          ? "token sudah tersimpan, tempel buat mengganti"
+          : "tempel token sinkron";
+      }
+    }
+    function kirim(action, set, token) {
+      const ts = Date.now();
+      try {
+        localStorage.removeItem("arus-sync-result");
+        localStorage.setItem("arus-sync-request",
+          JSON.stringify({ ts, action, token: token || "" }));
+      } catch (e) {
+        set.status.textContent = "permintaan sinkron gagal dijembatani, coba lagi.";
+        return;
+      }
+      menunggu = { ts, set };
+      set.status.textContent = action === "disconnect"
+        ? "memutuskan sinkron..."
+        : "menyinkronkan bookmark...";
+      setTimeout(() => {
+        if (menunggu && menunggu.ts === ts) {
+          menunggu = null;
+          set.status.textContent = "tidak ada jawaban dari arus. sinkron ini jalan di aplikasi arus, bukan di browser lain.";
+          segarkan();
+        }
+      }, 30000);
+    }
+    for (const set of sets) {
+      set.connect.onclick = () => {
+        const token = set.token.value.trim();
+        if (token.length < 16) {
+          set.status.textContent = "token kependekan, tempel token sinkron lengkapnya.";
+          return;
+        }
+        set.token.value = "";
+        kirim("connect", set, token);
+      };
+      set.now.onclick = () => kirim("sync", set);
+      set.disconnect.onclick = () => kirim("disconnect", set);
+    }
+    setInterval(() => {
+      try {
+        if (menunggu) {
+          const hasil = JSON.parse(localStorage.getItem("arus-sync-result") || "null");
+          if (hasil && hasil.ts === menunggu.ts) {
+            const set = menunggu.set;
+            menunggu = null;
+            set.status.textContent = hasil.ok
+              ? (hasil.added > 0
+                  ? "sinkron beres, " + hasil.added + " bookmark baru masuk dari server. total " + hasil.count + "."
+                  : "sinkron beres, " + hasil.count + " bookmark sudah sama di server.")
+              : "sinkron gagal: " + (hasil.error || "tidak diketahui");
+            tahanPesan = { set, sampai: Date.now() + 6000 };
+            segarkan();
+            return;
+          }
+        }
+        segarkan();
+      } catch (e) {}
+    }, 700);
+    segarkan();
+  })();
+
+  document.querySelectorAll("#theme-seg button, #theme-seg-settings button, #setup-theme-choices .theme-choice").forEach(b => {
       b.classList.toggle("selected", b.dataset.themeValue === settings.theme);
     });
     document.querySelectorAll("#accent-swatches .swatch, #accent-swatches-settings .swatch, #setup-accent-swatches .swatch").forEach(b => {

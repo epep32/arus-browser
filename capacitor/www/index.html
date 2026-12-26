@@ -168,7 +168,7 @@
   .seg button { flex:1; padding:8px 0; border:none; background:none; color:var(--muted);
     font-size:13px; cursor:pointer; font-family:inherit; }
   .seg button.selected { background:var(--accent); color:var(--on-accent); font-weight:600; }
-  #backdrop-url { width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
+  #backdrop-url, #sync-token { width:100%; padding:10px 14px; border-radius:8px; font-size:13px;
     border:1px solid var(--border); background:var(--surface); color:var(--text);
     outline:none; font-family:inherit; }
   .btn-primary { padding:9px 18px; border:none; border-radius:999px; cursor:pointer;
@@ -785,6 +785,24 @@
         <button class="btn-ghost" id="import-btn">impor dari file .html chrome</button>
         <input type="file" id="import-file" accept=".html,.htm,text/html">
       </div>
+      <h3>sinkron bookmark</h3>
+      <div class="note" style="margin-top:0">
+        tempel token sinkron yang sama di arus pc, hp, dan arusinos,
+        bookmark-nya nyambung lewat server arus sync. token cuma
+        disimpan lokal di hp ini, jangan dibagikan. yang disinkron
+        cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah
+        menghapus bookmark lokal; penghapusan belum menyebar antar
+        perangkat.
+      </div>
+      <div class="row">
+        <input id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="row">
+        <button class="btn-primary" id="sync-connect">simpan token &amp; sinkron</button>
+        <button class="btn-ghost" id="sync-now">sinkron sekarang</button>
+        <button class="btn-ghost" id="sync-disconnect">putuskan</button>
+      </div>
+      <div class="note" id="sync-status" style="margin-top:8px">memeriksa status sinkron...</div>
       <h3>shortcut halaman awal</h3>
       <div class="row">
         <button class="btn-ghost" id="shortcuts-reset">kembalikan shortcut bawaan</button>
@@ -1009,7 +1027,10 @@
   }
 
   function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
-  function saveBookmarks() { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); }
+  function saveBookmarks() {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+    if (typeof jadwalAutoSync === "function") jadwalAutoSync();
+  }
   function saveHistory() { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems)); }
 
   /* aksen khas arus: teal sungai (terang/gelap), sisanya pilihan bebas */
@@ -2574,9 +2595,139 @@
     });
   }
 
+  /* ---------- sinkron bookmark (server arus sync) ---------- */
+  var SYNC_URL = "https://arus-sync.alvinor803.workers.dev/bookmarks";
+  var SYNC_TOKEN_KEY = "arus-sync-token";
+  var SYNC_LAST_KEY = "arus-sync-last";
+  var syncJalan = false;
+  var syncTimer = null;
+  function syncToken() {
+    try { return (localStorage.getItem(SYNC_TOKEN_KEY) || "").trim(); }
+    catch (e) { return ""; }
+  }
+  function syncStatusTeks(pesan) {
+    var el = $("sync-status");
+    if (!el) return;
+    if (pesan) { el.textContent = pesan; return; }
+    if (syncToken().length < 16) {
+      el.textContent = "sinkron belum aktif. tempel tokennya lalu simpan.";
+    } else {
+      var terakhir = "";
+      try { terakhir = localStorage.getItem(SYNC_LAST_KEY) || ""; } catch (e) {}
+      el.textContent = "sinkron aktif, " + bookmarks.length + " bookmark" +
+        (terakhir ? ", terakhir sinkron " + terakhir.replace("T", " ").replace("Z", " utc") : ", belum pernah sinkron") + ".";
+    }
+    $("sync-now").disabled = syncToken().length < 16;
+    $("sync-disconnect").disabled = syncToken().length < 16;
+    $("sync-token").placeholder = syncToken().length >= 16
+      ? "token sudah tersimpan, tempel buat mengganti"
+      : "tempel token sinkron";
+  }
+  // Merge gabungan dedupe per url: tidak ada bookmark lokal yang
+  // terhapus diam-diam. Balikan: jumlah yang baru masuk dari server.
+  function mergeBookmarkServer(remote) {
+    var seen = {};
+    bookmarks.forEach(function (b) { seen[b.url] = true; });
+    var added = 0;
+    (Array.isArray(remote) ? remote : []).slice(0, 5000).forEach(function (b) {
+      var url = b && typeof b.url === "string" ? b.url.trim() : "";
+      if (!/^https?:\/\//i.test(url) || seen[url]) return;
+      seen[url] = true;
+      bookmarks.push({
+        title: (typeof b.title === "string" && b.title.trim())
+          ? b.title.trim().slice(0, 200) : hostOf(url),
+        url: url
+      });
+      added++;
+    });
+    return added;
+  }
+  function syncSekarang(manual) {
+    var token = syncToken();
+    if (token.length < 16 || syncJalan) return Promise.resolve(false);
+    syncJalan = true;
+    if (manual) syncStatusTeks("menyinkronkan bookmark...");
+    var headers = { "Authorization": "Bearer " + token };
+    return fetch(SYNC_URL, { headers: headers })
+      .then(function (r) {
+        if (r.status === 401) {
+          var err401 = new Error("token sinkron ditolak server. cek lagi tokennya.");
+          err401.status = 401;
+          throw err401;
+        }
+        if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
+        return r.json();
+      })
+      .then(function (data) {
+        var added = mergeBookmarkServer(data && data.bookmarks);
+        // Simpan lokal tanpa memicu auto-sinkron lagi.
+        localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+        renderBookmarks();
+        var payload = bookmarks.filter(function (b) {
+          return /^https?:\/\//i.test(b.url);
+        });
+        return fetch(SYNC_URL, {
+          method: "PUT",
+          headers: Object.assign({ "Content-Type": "application/json" }, headers),
+          body: JSON.stringify({ bookmarks: payload })
+        }).then(function (r) {
+          if (r.status === 413) throw new Error("bookmark kegedean buat server sinkron (maks 512 kb).");
+          if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
+          try {
+            localStorage.setItem(SYNC_LAST_KEY, new Date().toISOString());
+          } catch (e) {}
+          syncStatusTeks(added > 0
+            ? "sinkron beres, " + added + " bookmark baru masuk dari server. total " + bookmarks.length + "."
+            : null);
+          return true;
+        });
+      })
+      .catch(function (e) {
+        if (manual) {
+          syncStatusTeks("sinkron gagal: " +
+            (e && e.message ? e.message : "tidak bisa nyambung ke server sinkron. cek koneksi internet."));
+        } else {
+          syncStatusTeks();
+        }
+        return (e && e.status === 401) ? "unauthorized" : false;
+      })
+      .then(function (ok) { syncJalan = false; return ok; });
+  }
+  function jadwalAutoSync() {
+    if (syncToken().length < 16) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { syncSekarang(false); }, 2000);
+  }
+  $("sync-connect").onclick = function () {
+    var token = $("sync-token").value.trim();
+    if (token.length < 16) {
+      syncStatusTeks("token kependekan, tempel token sinkron lengkapnya.");
+      return;
+    }
+    var lama = syncToken();
+    try { localStorage.setItem(SYNC_TOKEN_KEY, token); } catch (e) {}
+    $("sync-token").value = "";
+    syncSekarang(true).then(function (ok) {
+      if (ok === "unauthorized") {
+        // Token salah jangan merusak sinkron yang sudah jalan.
+        try {
+          if (lama) localStorage.setItem(SYNC_TOKEN_KEY, lama);
+          else localStorage.removeItem(SYNC_TOKEN_KEY);
+        } catch (e) {}
+      }
+    });
+  };
+  $("sync-now").onclick = function () { syncSekarang(true); };
+  $("sync-disconnect").onclick = function () {
+    try { localStorage.removeItem(SYNC_TOKEN_KEY); } catch (e) {}
+    syncStatusTeks("sinkron diputus di hp ini. data di server dan bookmark lokal tidak disentuh.");
+  };
+  syncStatusTeks();
+
   /* ---------- mulai ---------- */
   applySettings();
   renderBookmarks();
+  jadwalAutoSync();
   renderRecent();
   nativeCall("setAdblock", { enabled: !!settings.adblock });
   // sesi cuma dipulihkan kalau setup pertama sudah selesai, biar

@@ -127,13 +127,19 @@ Arus sendiri, konsisten di Windows dan Android (Capacitor):
 - **Impor bookmark Chrome (Windows)** — di panel sesuaikan, pilih file
   `.html` hasil *export bookmarks* Chrome; bookmark http/https yang
   belum ada masuk ke bookmark bar (dedupe), jumlah terimpor ditampilkan.
-- **Ekspor/impor bookmark Arus (Windows, fondasi sinkron)** — di panel
-  sesuaikan, "ekspor bookmark" menulis `arus-bookmarks.json` (format
-  `arus-bookmarks` versi 1) ke folder Downloads, "impor bookmark arus"
-  membaca file itu di Arus lain lalu merge dedupe. Ini buat cadangan
-  dan pindah mesin manual; sinkron akun belum jalan dan belum ada
-  servernya — rencana dan batas jujurnya di
+- **Sinkron bookmark** — tempel token sinkron yang sama di Arus PC,
+  HP (Capacitor), dan ArusinOS (pengaturan → sinkron), bookmark
+  nyambung lewat server Arus Sync (Cloudflare Workers + KV). Token
+  cuma disimpan lokal per perangkat. Sesudah aktif, sinkron jalan
+  otomatis tiap bookmark berubah dan tiap Arus dibuka; merge-nya
+  gabungan dedupe per URL, tidak pernah menghapus bookmark lokal.
+  Yang disinkron cuma bookmark, bukan riwayat/tab, dan penghapusan
+  belum menyebar antar perangkat — batas jujurnya di
   [docs/SINKRON.md](docs/SINKRON.md).
+- **Ekspor/impor bookmark Arus** — di panel sesuaikan, "ekspor
+  bookmark" menulis `arus-bookmarks.json` (format `arus-bookmarks`
+  versi 1) ke folder Downloads, "impor bookmark arus" membaca file
+  itu di Arus lain lalu merge dedupe. Ini buat cadangan manual.
 - **Buka URL dari luar (desktop)** — Arus menerima URL sebagai argumen
   proses, jadi aplikasi lain (misalnya KursorAI) dan terminal bisa
   menyuruh Arus membuka halaman: `arus https://contoh.com` atau
@@ -194,10 +200,10 @@ Arus bagian dari ekosistem kecil buatan sendiri:
 
 Situs ekosistemnya: <https://epep32.github.io/ArusinOS/>
 
-Bookmark antar perangkat untuk sekarang pindah manual lewat
-ekspor/impor `arus-bookmarks.json` (panel sesuaikan); sinkron akun
-belum ada servernya, rencananya ditulis jujur di
-[docs/SINKRON.md](docs/SINKRON.md).
+Bookmark antar perangkat disinkronkan lewat server Arus Sync
+(token yang sama di PC/HP/ArusinOS, pengaturan → sinkron), atau
+manual lewat ekspor/impor `arus-bookmarks.json`. Cara kerja dan
+batas jujurnya di [docs/SINKRON.md](docs/SINKRON.md).
 
 ## Download
 
@@ -268,8 +274,7 @@ npm run tauri android build --debug --apk
   adblock level halaman, riwayat, session restore, download manager,
   bookmark JSON + impor Chrome + ekspor/impor format Arus, buka URL dari
   argumen CLI, tema, tab sleeping, argumen WebView2/DoH
-- `docs/SINKRON.md` — desain sinkron bookmark/pengaturan dan status
-  jujurnya (belum ada server)
+- `docs/SINKRON.md` — cara kerja sinkron bookmark dan batas jujurnya
 - `.github/workflows/build.yml` — CI yang nge-build `.exe` + `.apk` dan nerbitin release
 
 ## Inspirasi & kredit
