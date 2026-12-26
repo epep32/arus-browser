@@ -1005,7 +1005,9 @@
           ? invoke("sync_connect", { token: sinkron.token || "" })
           : sinkron.action === "disconnect"
             ? invoke("sync_disconnect")
-            : invoke("sync_now");
+            : sinkron.action === "google"
+              ? invoke("sync_google_login")
+              : invoke("sync_now");
         perintah
           .then(status => {
             localStorage.setItem("arus-sync-state", JSON.stringify(status));

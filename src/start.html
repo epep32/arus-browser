@@ -495,7 +495,8 @@
     <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos, bookmark-nya nyambung lewat server arus sync. token cuma disimpan lokal di perangkat ini, jangan dibagikan. yang disinkron cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
     <input class="sync-token-input" id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
     <div class="row">
-      <button class="btn-primary" id="sync-connect" type="button">simpan token &amp; sinkron</button>
+      <button class="btn-primary" id="sync-google" type="button">masuk dengan google</button>
+      <button class="btn-ghost" id="sync-connect" type="button">simpan token &amp; sinkron</button>
       <button class="btn-ghost" id="sync-now" type="button">sinkron sekarang</button>
       <button class="btn-ghost" id="sync-disconnect" type="button">putuskan</button>
     </div>
@@ -718,7 +719,8 @@
             <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos. token itu kunci akunmu: cuma disimpan lokal di perangkat ini, jangan dibagikan ke siapa pun. yang disinkron cuma bookmark, bukan riwayat atau tab. sesudah token tersimpan, sinkron jalan otomatis tiap bookmark berubah dan tiap arus dibuka. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
             <input class="sync-token-input" id="sync-token-settings" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
             <div class="row">
-              <button class="btn-primary" id="sync-connect-settings" type="button">simpan token &amp; sinkron</button>
+              <button class="btn-primary" id="sync-google-settings" type="button">masuk dengan google</button>
+      <button class="btn-ghost" id="sync-connect-settings" type="button">simpan token &amp; sinkron</button>
               <button class="btn-ghost" id="sync-now-settings" type="button">sinkron sekarang</button>
               <button class="btn-ghost" id="sync-disconnect-settings" type="button">putuskan</button>
             </div>
@@ -963,6 +965,7 @@
     const sets = ["", "-settings"].map(suffix => ({
       token: $("sync-token" + suffix),
       connect: $("sync-connect" + suffix),
+      google: $("sync-google" + suffix),
       now: $("sync-now" + suffix),
       disconnect: $("sync-disconnect" + suffix),
       status: $("sync-status" + suffix),
@@ -975,7 +978,8 @@
       const kapan = st.last_sync
         ? "terakhir sinkron " + st.last_sync.replace("T", " ").replace("Z", " utc")
         : "belum pernah sinkron";
-      return "sinkron aktif, " + st.count + " bookmark, " + kapan + ".";
+      return "sinkron aktif" + (st.email ? " sebagai " + st.email : "") +
+        ", " + st.count + " bookmark, " + kapan + ".";
     }
     function segarkan() {
       let st = null;
@@ -1006,14 +1010,16 @@
       menunggu = { ts, set };
       set.status.textContent = action === "disconnect"
         ? "memutuskan sinkron..."
-        : "menyinkronkan bookmark...";
+        : action === "google"
+          ? "membuka login google di browser sistem, selesaikan di sana lalu balik ke arus..."
+          : "menyinkronkan bookmark...";
       setTimeout(() => {
         if (menunggu && menunggu.ts === ts) {
           menunggu = null;
           set.status.textContent = "tidak ada jawaban dari arus. sinkron ini jalan di aplikasi arus, bukan di browser lain.";
           segarkan();
         }
-      }, 30000);
+      }, action === "google" ? 330000 : 30000);
     }
     for (const set of sets) {
       set.connect.onclick = () => {
@@ -1025,6 +1031,7 @@
         set.token.value = "";
         kirim("connect", set, token);
       };
+      if (set.google) set.google.onclick = () => kirim("google", set);
       set.now.onclick = () => kirim("sync", set);
       set.disconnect.onclick = () => kirim("disconnect", set);
     }

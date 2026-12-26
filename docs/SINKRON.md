@@ -6,7 +6,21 @@ Sinkron bookmark Arus **sudah jalan** lewat server Arus Sync
 (Cloudflare Workers + KV, tier gratis):
 `https://arus-sync.alvinor803.workers.dev/bookmarks`.
 
-Cara pakainya: tempel **token sinkron yang sama** di tiap perangkat
+Dua cara masuk, dua-duanya jalan:
+
+1. **Masuk dengan Google** (pengaturan → sinkron → tombolnya):
+   browser sistem kebuka, pilih akun Google, selesai. Identitas
+   akun Google jadi kunci data bookmark, jadi akun yang sama di
+   PC/HP/ArusinOS = bookmark yang sama, tanpa tempel token.
+   Di belakang layar: OAuth authorization code + PKCE, worker
+   Arus Sync jadi perantara callback, Arus menerima token sesi
+   sinkron (umur 90 hari, sesudah itu login lagi sekali).
+   Syaratnya secret Google OAuth sudah diisi di worker; kalau
+   belum, tombolnya menjawab jelas "belum diaktifkan".
+   Selama aplikasi Google-nya mode Testing, cuma email yang
+   didaftarkan sebagai test user yang bisa login; publik buat
+   semua orang butuh verifikasi Google.
+2. **Token manual**: tempel **token sinkron yang sama** di tiap perangkat
 (Arus PC, Arus HP Capacitor, Arus di ArusinOS) lewat
 pengaturan → sinkron, lalu "simpan token & sinkron". Token itu kunci
 akunnya — token lain, data lain. Token cuma disimpan lokal per
@@ -53,7 +67,11 @@ hapus-satu-hapus-semua sudah jalan.
 ## Keamanan, apa adanya
 
 - Server **tidak menyimpan token mentah**: kunci penyimpanannya
-  SHA-256 dari token.
+  SHA-256 dari token. Token sesi Google juga cuma disimpan
+  hash-nya; yang disimpan apa adanya cuma `sub` + email akun
+  buat memetakan sesi ke data bookmarknya.
+- Scope Google yang diminta cuma `openid email profile`:
+  Arus tidak bisa membaca Gmail/Drive/kontak.
 - Tapi isi bookmark di server **tidak terenkripsi end-to-end**:
   server menyimpan daftar bookmark apa adanya di KV Cloudflare.
   Siapa pun yang tahu token bisa membaca dan menimpa daftar itu,

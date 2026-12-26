@@ -798,7 +798,8 @@
         <input id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
       </div>
       <div class="row">
-        <button class="btn-primary" id="sync-connect">simpan token &amp; sinkron</button>
+        <button class="btn-primary" id="sync-google">masuk dengan google</button>
+        <button class="btn-ghost" id="sync-connect">simpan token &amp; sinkron</button>
         <button class="btn-ghost" id="sync-now">sinkron sekarang</button>
         <button class="btn-ghost" id="sync-disconnect">putuskan</button>
       </div>
@@ -2598,6 +2599,8 @@
   /* ---------- sinkron bookmark (server arus sync) ---------- */
   var SYNC_URL = "https://arus-sync.alvinor803.workers.dev/bookmarks";
   var SYNC_TOKEN_KEY = "arus-sync-token";
+  var SYNC_EMAIL_KEY = "arus-sync-email";
+  var SYNC_BASE = "https://arus-sync.alvinor803.workers.dev";
   var SYNC_LAST_KEY = "arus-sync-last";
   var syncJalan = false;
   var syncTimer = null;
@@ -2610,11 +2613,14 @@
     if (!el) return;
     if (pesan) { el.textContent = pesan; return; }
     if (syncToken().length < 16) {
-      el.textContent = "sinkron belum aktif. tempel tokennya lalu simpan.";
+      el.textContent = "sinkron belum aktif. masuk dengan google, atau tempel tokennya lalu simpan.";
     } else {
       var terakhir = "";
       try { terakhir = localStorage.getItem(SYNC_LAST_KEY) || ""; } catch (e) {}
-      el.textContent = "sinkron aktif, " + bookmarks.length + " bookmark" +
+      var email = "";
+      try { email = localStorage.getItem(SYNC_EMAIL_KEY) || ""; } catch (e) {}
+      el.textContent = "sinkron aktif" + (email ? " sebagai " + email : "") +
+        ", " + bookmarks.length + " bookmark" +
         (terakhir ? ", terakhir sinkron " + terakhir.replace("T", " ").replace("Z", " utc") : ", belum pernah sinkron") + ".";
     }
     $("sync-now").disabled = syncToken().length < 16;
@@ -2705,7 +2711,10 @@
       return;
     }
     var lama = syncToken();
-    try { localStorage.setItem(SYNC_TOKEN_KEY, token); } catch (e) {}
+    try {
+      localStorage.setItem(SYNC_TOKEN_KEY, token);
+      localStorage.removeItem(SYNC_EMAIL_KEY);
+    } catch (e) {}
     $("sync-token").value = "";
     syncSekarang(true).then(function (ok) {
       if (ok === "unauthorized") {
@@ -2718,8 +2727,57 @@
     });
   };
   $("sync-now").onclick = function () { syncSekarang(true); };
+  $("sync-google").onclick = function () {
+    syncStatusTeks("meminta sesi login google...");
+    fetch(SYNC_BASE + "/auth/google/start", { method: "POST" })
+      .then(function (r) {
+        if (r.status === 503) {
+          throw new Error("login google belum diaktifkan di server arus sync. pakai token manual dulu.");
+        }
+        if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
+        return r.json();
+      })
+      .then(function (data) {
+        syncStatusTeks("membuka login google di browser sistem, selesaikan di sana lalu balik ke arus...");
+        // Browser sistem, bukan webview arus.
+        if (Native && Native.openExternal) Native.openExternal({ url: data.auth_url });
+        else window.open(data.auth_url, "_system");
+        var mulai = Date.now();
+        var poll = function () {
+          if (Date.now() - mulai > 300000) {
+            syncStatusTeks("login google belum selesai dalam 5 menit. coba lagi.");
+            return;
+          }
+          fetch(SYNC_BASE + "/auth/google/poll", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ poll_token: data.poll_token })
+          }).then(function (r) { return r.json(); })
+            .then(function (hasil) {
+              if (hasil.status === "done" && hasil.token) {
+                try {
+                  localStorage.setItem(SYNC_TOKEN_KEY, hasil.token);
+                  localStorage.setItem(SYNC_EMAIL_KEY, hasil.email || "");
+                } catch (e) {}
+                syncSekarang(true);
+              } else {
+                setTimeout(poll, 2000);
+              }
+            })
+            .catch(function () { setTimeout(poll, 2000); });
+        };
+        setTimeout(poll, 2000);
+      })
+      .catch(function (e) {
+        syncStatusTeks("login google gagal: " +
+          (e && e.message ? e.message : "tidak bisa nyambung ke server sinkron."));
+      });
+  };
   $("sync-disconnect").onclick = function () {
-    try { localStorage.removeItem(SYNC_TOKEN_KEY); } catch (e) {}
+    try {
+      localStorage.removeItem(SYNC_TOKEN_KEY);
+      localStorage.removeItem(SYNC_EMAIL_KEY);
+    } catch (e) {}
     syncStatusTeks("sinkron diputus di hp ini. data di server dan bookmark lokal tidak disentuh.");
   };
   syncStatusTeks();

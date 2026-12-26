@@ -333,6 +333,25 @@ public class ArusBrowserPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Buka URL di browser sistem (login Google harus di sana). */
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+            call.reject("url tidak valid");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                getActivity().startActivity(intent);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("tidak ada browser sistem buat membuka login");
+            }
+        });
+    }
+
     @PluginMethod
     public void createTab(PluginCall call) {
         String id = call.getString("id");

@@ -422,6 +422,7 @@ fn bookmark_export(app: AppHandle) -> Result<BookmarkExportResult, String> {
 // penghapusan belum menyebar antar perangkat (belum ada tombstone),
 // bookmark yang dihapus di satu mesin bisa balik dari server.
 
+const SYNC_BASE: &str = "https://arus-sync.alvinor803.workers.dev";
 const SYNC_URL: &str = "https://arus-sync.alvinor803.workers.dev/bookmarks";
 const SYNC_MAX_BYTES: usize = 512 * 1024;
 
@@ -434,11 +435,16 @@ struct SyncState {
     last_sync: String,
     #[serde(default)]
     last_count: usize,
+    /// Email akun Google kalau masuk lewat login Google; kosong =
+    /// token manual. Cuma buat ditampilkan di pengaturan.
+    #[serde(default)]
+    email: String,
 }
 
 #[derive(Clone, Serialize)]
 struct SyncStatus {
     configured: bool,
+    email: String,
     last_sync: String,
     count: usize,
     /// Bookmark baru yang masuk dari server pada sinkron ini.
@@ -464,6 +470,7 @@ fn sync_status_of(app: &AppHandle, added: usize) -> SyncStatus {
     let st = load_sync_state(app);
     SyncStatus {
         configured: st.token.trim().len() >= 16,
+        email: st.email.clone(),
         last_sync: st.last_sync,
         count: load_bookmarks(app).len(),
         added,
@@ -661,7 +668,9 @@ async fn sync_connect(app: AppHandle, token: String) -> Result<SyncStatus, Strin
     tauri::async_runtime::spawn_blocking(move || {
         let mut st = load_sync_state(&app);
         let lama = st.token.clone();
+        let lama_email = st.email.clone();
         st.token = token;
+        st.email = String::new();
         save_sync_state(&app, &st);
         match sync_run(&app) {
             Ok(status) => Ok(status),
@@ -673,6 +682,7 @@ async fn sync_connect(app: AppHandle, token: String) -> Result<SyncStatus, Strin
                 if e.contains("ditolak server") {
                     let mut st = load_sync_state(&app);
                     st.token = lama;
+                    st.email = lama_email;
                     save_sync_state(&app, &st);
                 }
                 Err(e)
@@ -696,8 +706,108 @@ async fn sync_now(app: AppHandle) -> Result<SyncStatus, String> {
 fn sync_disconnect(app: AppHandle) -> SyncStatus {
     let mut st = load_sync_state(&app);
     st.token = String::new();
+    st.email = String::new();
     save_sync_state(&app, &st);
     sync_status_of(&app, 0)
+}
+
+/// Buka URL di browser sistem (bukan tab Arus): halaman login Google
+/// memang harus di browser sistem, bukan webview aplikasi.
+fn open_system_browser(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let hasil = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let hasil = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let hasil = std::process::Command::new("xdg-open").arg(url).spawn();
+    hasil
+        .map(|_| ())
+        .map_err(|_| "tidak bisa membuka browser sistem buat login google.".to_string())
+}
+
+/// Masuk dengan Google: minta sesi login ke worker Arus Sync, buka
+/// halaman Google di browser sistem, lalu polling sampai worker
+/// menerbitkan token sesi (identitas akun Google = kunci bookmark).
+/// Token manual lama tetap bisa dipakai lewat sync_connect.
+#[tauri::command]
+async fn sync_google_login(app: AppHandle) -> Result<SyncStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let agent = sync_agent();
+        let resp = agent
+            .post(&format!("{SYNC_BASE}/auth/google/start"))
+            .set("Content-Type", "application/json")
+            .send_string("{}");
+        let resp = match resp {
+            Ok(r) => r,
+            Err(ureq::Error::Status(503, _)) => {
+                return Err(
+                    "login google belum diaktifkan di server arus sync.                      client id/secret google belum diisi; pakai token manual dulu."
+                        .into(),
+                )
+            }
+            Err(e) => return Err(sync_http_error(e)),
+        };
+        let data: serde_json::Value = resp
+            .into_string()
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .ok_or("jawaban server sinkron tidak kebaca.")?;
+        let auth_url = data
+            .get("auth_url")
+            .and_then(|v| v.as_str())
+            .ok_or("server tidak memberi alamat login google.")?
+            .to_string();
+        let poll_token = data
+            .get("poll_token")
+            .and_then(|v| v.as_str())
+            .ok_or("server tidak memberi token polling login.")?
+            .to_string();
+        open_system_browser(&auth_url)?;
+        // Polling maks 5 menit; login di browser sistem bisa lama
+        // kalau pengguna ganti akun / verifikasi dua langkah.
+        for _ in 0..150 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let body = serde_json::json!({ "poll_token": poll_token }).to_string();
+            let resp = agent
+                .post(&format!("{SYNC_BASE}/auth/google/poll"))
+                .set("Content-Type", "application/json")
+                .send_string(&body);
+            let resp = match resp {
+                Ok(r) => r,
+                Err(_) => continue, // jaringan sesaat, coba lagi
+            };
+            let data: serde_json::Value = match resp
+                .into_string()
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+            {
+                Some(v) => v,
+                None => continue,
+            };
+            if data.get("status").and_then(|v| v.as_str()) == Some("done") {
+                let token = data
+                    .get("token")
+                    .and_then(|v| v.as_str())
+                    .ok_or("server tidak memberi token sesi google.")?
+                    .to_string();
+                let email = data
+                    .get("email")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let mut st = load_sync_state(&app);
+                st.token = token;
+                st.email = email;
+                save_sync_state(&app, &st);
+                return sync_run(&app);
+            }
+        }
+        Err("login google belum selesai dalam 5 menit. coba lagi, selesaikan loginnya di browser yang terbuka.".into())
+    })
+    .await
+    .map_err(|_| "login google gagal jalan.".to_string())?
 }
 
 // ---------- riwayat & unduhan: JSON di app data dir ----------
@@ -2611,6 +2721,7 @@ pub fn run() {
         sync_connect,
         sync_now,
         sync_disconnect,
+        sync_google_login,
         theme_get,
         theme_set,
         settings_get,
