@@ -492,11 +492,11 @@
     <p class="sub" id="bookmark-import-status" style="margin:8px 0 0"></p>
 
     <h3>sinkron bookmark</h3>
-    <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos, bookmark-nya nyambung lewat server arus sync. token cuma disimpan lokal di perangkat ini, jangan dibagikan. yang disinkron cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
-    <input class="sync-token-input" id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+    <p class="sub" style="margin-bottom:10px">cara utama: masuk dengan google, bookmark nyambung lewat firebase di semua perangkat arus kamu. token manual tetap bisa dipakai sebagai cadangan lewat server lama (cloudflare): tempel token yang sama di arus pc, hp, dan arusinos. sesi dan token cuma disimpan lokal di perangkat ini, jangan dibagikan. yang disinkron cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
+    <input class="sync-token-input" id="sync-token" type="password" placeholder="tempel token cadangan (cloudflare)" spellcheck="false" autocomplete="off">
     <div class="row">
       <button class="btn-primary" id="sync-google" type="button">masuk dengan google</button>
-      <button class="btn-ghost" id="sync-connect" type="button">simpan token &amp; sinkron</button>
+      <button class="btn-ghost" id="sync-connect" type="button">simpan token cadangan &amp; sinkron</button>
       <button class="btn-ghost" id="sync-now" type="button">sinkron sekarang</button>
       <button class="btn-ghost" id="sync-disconnect" type="button">putuskan</button>
     </div>
@@ -716,11 +716,11 @@
           <p class="sub">bookmark yang sama di semua perangkat arus kamu.</p>
           <div class="settings-card">
             <h4>sinkron bookmark</h4>
-            <p class="sub" style="margin-bottom:10px">tempel token sinkron yang sama di arus pc, hp, dan arusinos. token itu kunci akunmu: cuma disimpan lokal di perangkat ini, jangan dibagikan ke siapa pun. yang disinkron cuma bookmark, bukan riwayat atau tab. sesudah token tersimpan, sinkron jalan otomatis tiap bookmark berubah dan tiap arus dibuka. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
-            <input class="sync-token-input" id="sync-token-settings" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+            <p class="sub" style="margin-bottom:10px">cara utama: masuk dengan google, bookmark nyambung lewat firebase di semua perangkat arus kamu. token manual tetap bisa dipakai sebagai cadangan lewat server lama (cloudflare): tempel token yang sama di arus pc, hp, dan arusinos, token itu kunci akun cadanganmu. sesi dan token cuma disimpan lokal di perangkat ini, jangan dibagikan ke siapa pun. yang disinkron cuma bookmark, bukan riwayat atau tab. sesudah masuk atau token tersimpan, sinkron jalan otomatis tiap bookmark berubah dan tiap arus dibuka. sinkron tidak pernah menghapus bookmark lokal; penghapusan belum menyebar antar perangkat.</p>
+            <input class="sync-token-input" id="sync-token-settings" type="password" placeholder="tempel token cadangan (cloudflare)" spellcheck="false" autocomplete="off">
             <div class="row">
               <button class="btn-primary" id="sync-google-settings" type="button">masuk dengan google</button>
-      <button class="btn-ghost" id="sync-connect-settings" type="button">simpan token &amp; sinkron</button>
+      <button class="btn-ghost" id="sync-connect-settings" type="button">simpan token cadangan &amp; sinkron</button>
               <button class="btn-ghost" id="sync-now-settings" type="button">sinkron sekarang</button>
               <button class="btn-ghost" id="sync-disconnect-settings" type="button">putuskan</button>
             </div>
@@ -974,12 +974,15 @@
     let tahanPesan = null; // { set, sampai } pesan hasil jangan ditimpa refresh
     function teksStatus(st) {
       if (!st) return "memeriksa status sinkron...";
-      if (!st.configured) return "sinkron belum aktif. tempel tokennya lalu simpan.";
+      if (!st.configured) return st.needs_relogin
+        ? "sesi google kedaluwarsa, masuk lagi dengan google."
+        : "sinkron belum aktif. masuk dengan google, atau tempel token cadangan lalu simpan.";
       const kapan = st.last_sync
         ? "terakhir sinkron " + st.last_sync.replace("T", " ").replace("Z", " utc")
         : "belum pernah sinkron";
       return "sinkron aktif" + (st.email ? " sebagai " + st.email : "") +
-        ", " + st.count + " bookmark, " + kapan + ".";
+        ", " + st.count + " bookmark, " + kapan + "." +
+        (st.note ? " " + st.note : "");
     }
     function segarkan() {
       let st = null;
@@ -993,8 +996,8 @@
         set.now.disabled = !aktif;
         set.disconnect.disabled = !aktif;
         set.token.placeholder = aktif
-          ? "token sudah tersimpan, tempel buat mengganti"
-          : "tempel token sinkron";
+          ? "token cadangan sudah tersimpan, tempel buat mengganti"
+          : "tempel token cadangan (cloudflare)";
       }
     }
     function kirim(action, set, token) {
@@ -1025,7 +1028,7 @@
       set.connect.onclick = () => {
         const token = set.token.value.trim();
         if (token.length < 16) {
-          set.status.textContent = "token kependekan, tempel token sinkron lengkapnya.";
+          set.status.textContent = "token kependekan, tempel token cadangan lengkapnya.";
           return;
         }
         set.token.value = "";
@@ -1046,6 +1049,7 @@
               ? (hasil.added > 0
                   ? "sinkron beres, " + hasil.added + " bookmark baru masuk dari server. total " + hasil.count + "."
                   : "sinkron beres, " + hasil.count + " bookmark sudah sama di server.")
+                + (hasil.note ? " " + hasil.note : "")
               : "sinkron gagal: " + (hasil.error || "tidak diketahui");
             tahanPesan = { set, sampai: Date.now() + 6000 };
             segarkan();

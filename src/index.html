@@ -1023,7 +1023,8 @@
             localStorage.setItem("arus-sync-state", JSON.stringify(status));
             localStorage.setItem("arus-sync-result",
               JSON.stringify({ ts: sinkron.ts, ok: true,
-                count: status.count, added: status.added || 0 }));
+                count: status.count, added: status.added || 0,
+                note: status.note || "" }));
             return invoke("bookmark_list");
           })
           .then(list => { bookmarks = list; renderBookmarks(); renderStar(); })

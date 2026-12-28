@@ -808,15 +808,17 @@
       </div>
       <h3>sinkron bookmark</h3>
       <div class="note" style="margin-top:0">
-        tempel token sinkron yang sama di arus pc, hp, dan arusinos,
-        bookmark-nya nyambung lewat server arus sync. token cuma
-        disimpan lokal di hp ini, jangan dibagikan. yang disinkron
-        cuma bookmark, bukan riwayat atau tab. sinkron tidak pernah
-        menghapus bookmark lokal; penghapusan belum menyebar antar
-        perangkat.
+        masuk dengan google lewat firebase buat sinkron bookmark
+        antar perangkat (utama). token manual di bawah itu cadangan
+        cloudflare lama: selama masih tersimpan, sinkron juga
+        dual-write ke cloudflare dan jatuh ke sana kalau firebase
+        gagal. sesi dan token cuma disimpan lokal di hp ini, jangan
+        dibagikan. yang disinkron cuma bookmark, bukan riwayat atau
+        tab. sinkron tidak pernah menghapus bookmark lokal;
+        penghapusan belum menyebar antar perangkat.
       </div>
       <div class="row">
-        <input id="sync-token" type="password" placeholder="tempel token sinkron" spellcheck="false" autocomplete="off">
+        <input id="sync-token" type="password" placeholder="tempel token manual cloudflare (cadangan)" spellcheck="false" autocomplete="off">
       </div>
       <div class="row">
         <button class="btn-primary" id="sync-google">masuk dengan google</button>
@@ -2617,38 +2619,101 @@
     });
   }
 
-  /* ---------- sinkron bookmark (server arus sync) ---------- */
+  /* ---------- sinkron bookmark (firebase utama, cloudflare cadangan) ---------- */
+  // Migrasi dari Cloudflare KV ke Firebase (REST murni, tanpa SDK):
+  // login Google lewat browser sistem -> id_token balik lewat deep
+  // link skema reversed-client-id -> ditukar jadi sesi Firebase ->
+  // bookmark di Firestore users/{uid}/sync/bookmarks. Selama token
+  // manual lama masih tersimpan, tiap sinkron juga dual-write ke
+  // Cloudflare, dan kalau Firestore gagal sinkron jatuh ke
+  // Cloudflare (statusnya bilang jujur). Token manual saja =
+  // perilaku lama persis.
+  // Hasil tes nyata ke Google (2026-12-28): response_type=id_token
+  // murni DITOLAK desktop client (unsupported_response_type) dan
+  // redirect arus://auth DITOLAK (invalid_request). Yang diterima:
+  // hybrid response_type="code id_token" + PKCE S256 dengan redirect
+  // com.googleusercontent.apps.<client-id>:/oauth2redirect.
+  // Fragment balik berisi code+id_token+state; code-nya dibuang,
+  // id_token saja yang dipakai. BELUM TERUJI di perangkat: deep
+  // link balik ke aplikasi dan penukaran sesi Firebase-nya. Kalau
+  // gagal, token manual Cloudflare tetap jadi jalan keluar.
   var SYNC_URL = "https://arus-sync.alvinor803.workers.dev/bookmarks";
   var SYNC_TOKEN_KEY = "arus-sync-token";
   var SYNC_EMAIL_KEY = "arus-sync-email";
-  var SYNC_BASE = "https://arus-sync.alvinor803.workers.dev";
   var SYNC_LAST_KEY = "arus-sync-last";
+  var FB_API_KEY = "AIzaSyBAZ9XgdWnRRRgtb5ytS6k7a58_Y9EP5Xs";
+  var FB_PROJECT_ID = "arusin-sync";
+  var FB_AUTH_DOMAIN = "arusin-sync.firebaseapp.com";
+  var FB_APP_ID = "1:813448864664:web:8c68f4f05c846f5de8c1ed";
+  var FB_GOOGLE_CLIENT_ID =
+    "813448864664-pauutpbahqn2rpio7cmlt5omi34ntit4.apps.googleusercontent.com";
+  var FB_REDIRECT_URI =
+    "com.googleusercontent.apps.813448864664-pauutpbahqn2rpio7cmlt5omi34ntit4:/oauth2redirect";
+  var FB_REFRESH_KEY = "arus-firebase-refresh";
+  var FB_UID_KEY = "arus-firebase-uid";
+  var FB_EMAIL_KEY = "arus-firebase-email";
+  var FB_MIGRATED_KEY = "arus-firebase-migrated";
+  var FB_PENDING_KEY = "arus-firebase-oauth-pending";
   var syncJalan = false;
   var syncTimer = null;
+  var fbIdTokenCache = "";
+  var fbIdTokenExp = 0;
+  var authSedangDitukar = false;
   function syncToken() {
     try { return (localStorage.getItem(SYNC_TOKEN_KEY) || "").trim(); }
     catch (e) { return ""; }
   }
+  function fbSesi() {
+    try {
+      var refresh = (localStorage.getItem(FB_REFRESH_KEY) || "").trim();
+      var uid = (localStorage.getItem(FB_UID_KEY) || "").trim();
+      if (!refresh || !uid) return null;
+      return { refresh: refresh, uid: uid,
+               email: localStorage.getItem(FB_EMAIL_KEY) || "" };
+    } catch (e) { return null; }
+  }
+  function fbHapusSesi() {
+    try {
+      localStorage.removeItem(FB_REFRESH_KEY);
+      localStorage.removeItem(FB_UID_KEY);
+      localStorage.removeItem(FB_EMAIL_KEY);
+      localStorage.removeItem(FB_PENDING_KEY);
+    } catch (e) {}
+    fbIdTokenCache = "";
+    fbIdTokenExp = 0;
+  }
   function syncStatusTeks(pesan) {
     var el = $("sync-status");
     if (!el) return;
-    if (pesan) { el.textContent = pesan; return; }
-    if (syncToken().length < 16) {
-      el.textContent = "sinkron belum aktif. masuk dengan google, atau tempel tokennya lalu simpan.";
-    } else {
+    var sesi = fbSesi();
+    var adaToken = syncToken().length >= 16;
+    if (pesan) { el.textContent = pesan; }
+    else if (sesi) {
+      var terakhirFb = "";
+      try { terakhirFb = localStorage.getItem(SYNC_LAST_KEY) || ""; } catch (e) {}
+      el.textContent = "sinkron aktif lewat firebase" +
+        (sesi.email ? " sebagai " + sesi.email : "") +
+        ", " + bookmarks.length + " bookmark" +
+        (terakhirFb ? ", terakhir sinkron " + terakhirFb.replace("T", " ").replace("Z", " utc") : ", belum pernah sinkron") + "." +
+        (adaToken ? " token manual cloudflare juga tersimpan buat dual-write/cadangan selama migrasi." : "");
+    } else if (adaToken) {
       var terakhir = "";
       try { terakhir = localStorage.getItem(SYNC_LAST_KEY) || ""; } catch (e) {}
       var email = "";
       try { email = localStorage.getItem(SYNC_EMAIL_KEY) || ""; } catch (e) {}
-      el.textContent = "sinkron aktif" + (email ? " sebagai " + email : "") +
+      el.textContent = "sinkron aktif lewat token manual cloudflare" +
+        (email ? " sebagai " + email : "") +
         ", " + bookmarks.length + " bookmark" +
-        (terakhir ? ", terakhir sinkron " + terakhir.replace("T", " ").replace("Z", " utc") : ", belum pernah sinkron") + ".";
+        (terakhir ? ", terakhir sinkron " + terakhir.replace("T", " ").replace("Z", " utc") : ", belum pernah sinkron") +
+        ". masuk dengan google buat pindah ke firebase.";
+    } else {
+      el.textContent = "sinkron belum aktif. masuk dengan google lewat firebase, atau tempel token manual cloudflare (cadangan) lalu simpan.";
     }
-    $("sync-now").disabled = syncToken().length < 16;
-    $("sync-disconnect").disabled = syncToken().length < 16;
-    $("sync-token").placeholder = syncToken().length >= 16
-      ? "token sudah tersimpan, tempel buat mengganti"
-      : "tempel token sinkron";
+    $("sync-now").disabled = !sesi && !adaToken;
+    $("sync-disconnect").disabled = !sesi && !adaToken;
+    $("sync-token").placeholder = adaToken
+      ? "token manual cloudflare sudah tersimpan, tempel buat mengganti"
+      : "tempel token manual cloudflare (cadangan)";
   }
   // Merge gabungan dedupe per url: tidak ada bookmark lokal yang
   // terhapus diam-diam. Balikan: jumlah yang baru masuk dari server.
@@ -2669,13 +2734,24 @@
     });
     return added;
   }
-  function syncSekarang(manual) {
-    var token = syncToken();
-    if (token.length < 16 || syncJalan) return Promise.resolve(false);
-    syncJalan = true;
-    if (manual) syncStatusTeks("menyinkronkan bookmark...");
-    var headers = { "Authorization": "Bearer " + token };
-    return fetch(SYNC_URL, { headers: headers })
+  function payloadBookmark() {
+    return bookmarks.filter(function (b) {
+      return /^https?:\/\//i.test(b.url);
+    }).map(function (b) { return { title: b.title, url: b.url }; });
+  }
+  function simpanBookmarkLokal() {
+    // Simpan lokal tanpa memicu auto-sinkron lagi.
+    try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks)); }
+    catch (e) {}
+    renderBookmarks();
+  }
+  function tandaiSinkron() {
+    try { localStorage.setItem(SYNC_LAST_KEY, new Date().toISOString()); }
+    catch (e) {}
+  }
+  /* ----- cloudflare lama (dual-write / fallback / token manual) ----- */
+  function cfGet(token) {
+    return fetch(SYNC_URL, { headers: { "Authorization": "Bearer " + token } })
       .then(function (r) {
         if (r.status === 401) {
           var err401 = new Error("token sinkron ditolak server. cek lagi tokennya.");
@@ -2686,29 +2762,212 @@
         return r.json();
       })
       .then(function (data) {
-        var added = mergeBookmarkServer(data && data.bookmarks);
-        // Simpan lokal tanpa memicu auto-sinkron lagi.
-        localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
-        renderBookmarks();
-        var payload = bookmarks.filter(function (b) {
-          return /^https?:\/\//i.test(b.url);
-        });
-        return fetch(SYNC_URL, {
-          method: "PUT",
-          headers: Object.assign({ "Content-Type": "application/json" }, headers),
-          body: JSON.stringify({ bookmarks: payload })
-        }).then(function (r) {
-          if (r.status === 413) throw new Error("bookmark kegedean buat server sinkron (maks 512 kb).");
-          if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
-          try {
-            localStorage.setItem(SYNC_LAST_KEY, new Date().toISOString());
-          } catch (e) {}
-          syncStatusTeks(added > 0
-            ? "sinkron beres, " + added + " bookmark baru masuk dari server. total " + bookmarks.length + "."
-            : null);
-          return true;
+        return (data && Array.isArray(data.bookmarks)) ? data.bookmarks : [];
+      });
+  }
+  function cfPut(token, payload) {
+    return fetch(SYNC_URL, {
+      method: "PUT",
+      headers: { "Authorization": "Bearer " + token,
+                 "Content-Type": "application/json" },
+      body: JSON.stringify({ bookmarks: payload })
+    }).then(function (r) {
+      if (r.status === 401) {
+        var err401 = new Error("token sinkron ditolak server. cek lagi tokennya.");
+        err401.status = 401;
+        throw err401;
+      }
+      if (r.status === 413) throw new Error("bookmark kegedean buat server sinkron (maks 512 kb).");
+      if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
+      return true;
+    });
+  }
+  // Perilaku lama persis: GET, merge, PUT. Balikan jumlah baru masuk.
+  function cfSinkron(token) {
+    return cfGet(token).then(function (remote) {
+      var added = mergeBookmarkServer(remote);
+      simpanBookmarkLokal();
+      return cfPut(token, payloadBookmark()).then(function () { return added; });
+    });
+  }
+  /* ----- firebase: sesi, refresh, firestore ----- */
+  function fbIdToken() {
+    var sesi = fbSesi();
+    if (!sesi) return Promise.reject(new Error("belum masuk firebase."));
+    if (fbIdTokenCache && fbIdTokenExp > Date.now() + 60000) {
+      return Promise.resolve(fbIdTokenCache);
+    }
+    return fetch("https://securetoken.googleapis.com/v1/token?key=" +
+        encodeURIComponent(FB_API_KEY), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=refresh_token&refresh_token=" +
+        encodeURIComponent(sesi.refresh)
+    }).then(function (r) {
+      if (r.status === 400) {
+        // Refresh token mati/dicabut: sesi dibuang, minta masuk lagi.
+        fbHapusSesi();
+        var err = new Error("sesi firebase kedaluwarsa, masuk dengan google lagi.");
+        err.perluLogin = true;
+        throw err;
+      }
+      if (!r.ok) throw new Error("firebase lagi bermasalah (HTTP " + r.status + ").");
+      return r.json();
+    }).then(function (data) {
+      fbIdTokenCache = data.id_token || "";
+      fbIdTokenExp = Date.now() + (parseInt(data.expires_in, 10) || 3600) * 1000;
+      if (data.refresh_token && data.refresh_token !== sesi.refresh) {
+        try { localStorage.setItem(FB_REFRESH_KEY, data.refresh_token); }
+        catch (e) {}
+      }
+      if (!fbIdTokenCache) throw new Error("firebase tidak ngasih id token.");
+      return fbIdTokenCache;
+    });
+  }
+  function fbDocUrl(uid) {
+    return "https://firestore.googleapis.com/v1/projects/" + FB_PROJECT_ID +
+      "/databases/(default)/documents/users/" + encodeURIComponent(uid) +
+      "/sync/bookmarks";
+  }
+  function fbGetBookmarks(idToken, uid) {
+    return fetch(fbDocUrl(uid), {
+      headers: { "Authorization": "Bearer " + idToken }
+    }).then(function (r) {
+      if (r.status === 404) return []; // dokumen belum ada = kosong
+      if (r.status === 403) throw new Error("firestore nolak akses (aturan keamanan).");
+      if (!r.ok) throw new Error("firestore lagi bermasalah (HTTP " + r.status + ").");
+      return r.json();
+    }).then(function (data) {
+      var mentah = data && data.fields && data.fields.payload &&
+        data.fields.payload.stringValue;
+      if (!mentah) return [];
+      try {
+        var parsed = JSON.parse(mentah);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) { return []; }
+    });
+  }
+  function fbPatchBookmarks(idToken, uid, payload) {
+    var teks = JSON.stringify(payload);
+    var byte = teks.length;
+    try { byte = new Blob([teks]).size; } catch (e) {}
+    if (byte > 512 * 1024) {
+      return Promise.reject(new Error("bookmark kegedean buat firestore (maks 512 kb)."));
+    }
+    return fetch(fbDocUrl(uid) +
+        "?updateMask.fieldPaths=payload&updateMask.fieldPaths=updated_at", {
+      method: "PATCH",
+      headers: { "Authorization": "Bearer " + idToken,
+                 "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: {
+        payload: { stringValue: teks },
+        updated_at: { stringValue: new Date().toISOString() }
+      } })
+    }).then(function (r) {
+      if (r.status === 403) throw new Error("firestore nolak akses (aturan keamanan).");
+      if (!r.ok) throw new Error("firestore lagi bermasalah (HTTP " + r.status + ").");
+      return true;
+    });
+  }
+  // Migrasi pertama setelah login firebase: gabung isi firestore +
+  // cloudflare lama (kalau tokennya ada) + lokal, tulis ke firestore,
+  // verifikasi dengan GET ulang, baru tandai migrated. Gagal di
+  // tengah = flag tidak dipasang, dicoba lagi di sinkron berikutnya.
+  function fbMigrasi(idToken, sesi) {
+    var added = 0;
+    return fbGetBookmarks(idToken, sesi.uid)
+      .then(function (remote) {
+        added += mergeBookmarkServer(remote);
+        var token = syncToken();
+        if (token.length < 16) return null;
+        return cfGet(token).then(function (remoteCf) {
+          added += mergeBookmarkServer(remoteCf);
         });
       })
+      .then(function () {
+        simpanBookmarkLokal();
+        var payload = payloadBookmark();
+        return fbPatchBookmarks(idToken, sesi.uid, payload)
+          .then(function () { return fbGetBookmarks(idToken, sesi.uid); })
+          .then(function (verifikasi) {
+            var ada = {};
+            verifikasi.forEach(function (b) { if (b && b.url) ada[b.url] = true; });
+            var hilang = payload.filter(function (b) { return !ada[b.url]; });
+            if (hilang.length) {
+              throw new Error("verifikasi migrasi ke firebase gagal, " +
+                hilang.length + " bookmark belum kesimpan di firestore.");
+            }
+            try { localStorage.setItem(FB_MIGRATED_KEY, "1"); } catch (e) {}
+            return added;
+          });
+      });
+  }
+  function syncSekarang(manual) {
+    var sesi = fbSesi();
+    var token = syncToken();
+    if ((!sesi && token.length < 16) || syncJalan) return Promise.resolve(false);
+    syncJalan = true;
+    if (manual) syncStatusTeks("menyinkronkan bookmark...");
+    var jalan;
+    if (sesi) {
+      // Firebase utama: GET-merge-PATCH (atau migrasi pertama),
+      // lalu dual-write ke cloudflare kalau token lama masih ada.
+      jalan = fbIdToken().then(function (idToken) {
+        var sudahMigrasi = false;
+        try { sudahMigrasi = localStorage.getItem(FB_MIGRATED_KEY) === "1"; }
+        catch (e) {}
+        var utama = sudahMigrasi
+          ? fbGetBookmarks(idToken, sesi.uid).then(function (remote) {
+              var added = mergeBookmarkServer(remote);
+              simpanBookmarkLokal();
+              return fbPatchBookmarks(idToken, sesi.uid, payloadBookmark())
+                .then(function () { return added; });
+            })
+          : fbMigrasi(idToken, sesi);
+        return utama.then(function (added) {
+          tandaiSinkron();
+          var pesan = added > 0
+            ? "sinkron beres lewat firebase, " + added + " bookmark baru masuk. total " + bookmarks.length + "."
+            : null;
+          if (token.length < 16) {
+            syncStatusTeks(pesan);
+            return true;
+          }
+          return cfPut(token, payloadBookmark()).then(function () {
+            syncStatusTeks(pesan);
+            return true;
+          }).catch(function (eDual) {
+            syncStatusTeks("sinkron firebase beres, tapi dual-write ke cloudflare gagal: " +
+              (eDual && eDual.message ? eDual.message : "tidak bisa nyambung."));
+            return (eDual && eDual.status === 401)
+              ? "dualwrite-unauthorized" : true;
+          });
+        });
+      }).catch(function (eFb) {
+        if (token.length < 16) throw eFb;
+        // Firestore/firebase gagal tapi token lama ada: fallback
+        // cloudflare, statusnya bilang terus terang.
+        return cfSinkron(token).then(function (added) {
+          tandaiSinkron();
+          syncStatusTeks("firebase gagal (" +
+            (eFb && eFb.message ? eFb.message : "tidak bisa nyambung") +
+            "), sinkron lewat cloudflare cadangan beres" +
+            (added > 0 ? ", " + added + " bookmark baru masuk" : "") +
+            ". total " + bookmarks.length + ".");
+          return true;
+        });
+      });
+    } else {
+      // Hanya token manual: perilaku lama.
+      jalan = cfSinkron(token).then(function (added) {
+        tandaiSinkron();
+        syncStatusTeks(added > 0
+          ? "sinkron beres, " + added + " bookmark baru masuk dari server. total " + bookmarks.length + "."
+          : null);
+        return true;
+      });
+    }
+    return jalan
       .catch(function (e) {
         if (manual) {
           syncStatusTeks("sinkron gagal: " +
@@ -2721,14 +2980,179 @@
       .then(function (ok) { syncJalan = false; return ok; });
   }
   function jadwalAutoSync() {
-    if (syncToken().length < 16) return;
+    if (!fbSesi() && syncToken().length < 16) return;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(function () { syncSekarang(false); }, 2000);
+  }
+  /* ----- login google -> firebase ----- */
+  function acakHex() {
+    var out = "";
+    try {
+      var buf = new Uint8Array(16);
+      window.crypto.getRandomValues(buf);
+      for (var i = 0; i < buf.length; i++) {
+        out += ("0" + buf[i].toString(16)).slice(-2);
+      }
+      return out;
+    } catch (e) {
+      for (var j = 0; j < 32; j++) {
+        out += "0123456789abcdef"[Math.floor(Math.random() * 16)];
+      }
+      return out;
+    }
+  }
+  function decodeJwtPayload(jwt) {
+    var bagian = String(jwt || "").split(".");
+    if (bagian.length !== 3) throw new Error("id_token google tidak valid.");
+    var b64 = bagian[1].replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    return JSON.parse(decodeURIComponent(escape(window.atob(b64))));
+  }
+  function tukarKeFirebase(idTokenGoogle) {
+    return fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=" +
+        encodeURIComponent(FB_API_KEY), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        postBody: "id_token=" + encodeURIComponent(idTokenGoogle) +
+          "&providerId=google.com",
+        requestUri: "http://localhost",
+        returnSecureToken: true,
+        returnIdpCredential: true
+      })
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          var kode = data && data.error && data.error.message;
+          throw new Error("firebase nolak login google" +
+            (kode ? " (" + kode + ")" : " (HTTP " + r.status + ")") + ".");
+        });
+      }
+      return r.json();
+    }).then(function (data) {
+      if (!data.refreshToken || !data.localId) {
+        throw new Error("firebase tidak ngasih sesi lengkap.");
+      }
+      try {
+        localStorage.setItem(FB_REFRESH_KEY, data.refreshToken);
+        localStorage.setItem(FB_UID_KEY, data.localId);
+        localStorage.setItem(FB_EMAIL_KEY, data.email || "");
+        // Akun bisa beda dari login sebelumnya: migrasi ulang.
+        localStorage.removeItem(FB_MIGRATED_KEY);
+      } catch (e) {}
+      fbIdTokenCache = data.idToken || "";
+      fbIdTokenExp = Date.now() +
+        (parseInt(data.expiresIn, 10) || 3600) * 1000;
+      return data;
+    });
+  }
+    // Tangkap deep link redirect Google (fragment berisi
+  // code+id_token+state; code dibuang, id_token saja dipakai),
+  // atau fragment id_token saat halaman dimuat.
+  function tanganiAuthUrl(url) {
+    var teks = String(url || "");
+    if (teks.indexOf(FB_REDIRECT_URI) !== 0 &&
+        teks.indexOf("id_token=") === -1 && teks.indexOf("error=") === -1) {
+      return;
+    }
+    var fragmen = teks.indexOf("#") >= 0 ? teks.slice(teks.indexOf("#") + 1) : "";
+    var query = "";
+    var qPos = teks.indexOf("?");
+    if (qPos >= 0) {
+      query = teks.slice(qPos + 1);
+      var hashPos = query.indexOf("#");
+      if (hashPos >= 0) query = query.slice(0, hashPos);
+    }
+    var params = {};
+    (fragmen + "&" + query).split("&").forEach(function (pasang) {
+      var eq = pasang.indexOf("=");
+      if (eq > 0) {
+        try {
+          params[decodeURIComponent(pasang.slice(0, eq))] =
+            decodeURIComponent(pasang.slice(eq + 1));
+        } catch (e) {}
+      }
+    });
+    if (!params.id_token && !params.error) return;
+    if (authSedangDitukar) return;
+    var pending = null;
+    try { pending = JSON.parse(localStorage.getItem(FB_PENDING_KEY) || "null"); }
+    catch (e) {}
+    if (!pending) {
+      // Deep link lama yang ke-deliver ulang: abaikan kalau sesi
+      // firebase sudah ada, selain itu minta coba lagi.
+      if (!fbSesi()) {
+        syncStatusTeks("login google kedaluwarsa atau tidak dikenal, coba masuk lagi.");
+      }
+      return;
+    }
+    try { localStorage.removeItem(FB_PENDING_KEY); } catch (e) {}
+    if (params.error) {
+      syncStatusTeks("login google gagal: " + params.error +
+        ". token manual cloudflare tetap bisa dipakai.");
+      return;
+    }
+    if (Date.now() - (pending.ts || 0) > 600000) {
+      syncStatusTeks("login google kelamaan (lebih dari 10 menit), coba masuk lagi.");
+      return;
+    }
+    if (!params.state || params.state !== pending.state) {
+      syncStatusTeks("login google ditolak: state tidak cocok. coba masuk lagi.");
+      return;
+    }
+    var klaim;
+    try { klaim = decodeJwtPayload(params.id_token); }
+    catch (e) {
+      syncStatusTeks("login google gagal: id_token tidak bisa dibaca.");
+      return;
+    }
+    var issOk = klaim.iss === "accounts.google.com" ||
+      klaim.iss === "https://accounts.google.com";
+    if (klaim.nonce !== pending.nonce || klaim.aud !== FB_GOOGLE_CLIENT_ID ||
+        !issOk || !klaim.exp || klaim.exp * 1000 <= Date.now()) {
+      syncStatusTeks("login google ditolak: id_token tidak valid (nonce/aud/iss/exp). coba masuk lagi.");
+      return;
+    }
+    authSedangDitukar = true;
+    syncStatusTeks("login google diterima, menukar sesi ke firebase...");
+    tukarKeFirebase(params.id_token)
+      .then(function (data) {
+        authSedangDitukar = false;
+        syncStatusTeks("masuk firebase sebagai " + (data.email || "akun google") +
+          ", menyinkronkan + migrasi bookmark...");
+        // syncSekarang menjalankan migrasi pertama (flag belum ada):
+        // gabung cloudflare lama, tulis firestore, verifikasi.
+        return syncSekarang(true);
+      })
+      .catch(function (e) {
+        authSedangDitukar = false;
+        syncStatusTeks("login google gagal: " +
+          (e && e.message ? e.message : "tidak bisa nyambung ke firebase.") +
+          " token manual cloudflare tetap bisa dipakai.");
+      });
+  }
+  if (CapApp && CapApp.addListener) {
+    CapApp.addListener("appUrlOpen", function (event) {
+      if (event && event.url) tanganiAuthUrl(event.url);
+    });
+    if (CapApp.getLaunchUrl) {
+      CapApp.getLaunchUrl().then(function (hasil) {
+        if (hasil && hasil.url) tanganiAuthUrl(hasil.url);
+      }).catch(function () {});
+    }
+  }
+  if (window.location.hash.indexOf("id_token=") >= 0 ||
+      window.location.hash.indexOf("error=") >= 0) {
+    tanganiAuthUrl(window.location.href);
+    try {
+      window.history.replaceState(null, "",
+        window.location.pathname + window.location.search);
+    } catch (e) {}
   }
   $("sync-connect").onclick = function () {
     var token = $("sync-token").value.trim();
     if (token.length < 16) {
-      syncStatusTeks("token kependekan, tempel token sinkron lengkapnya.");
+      syncStatusTeks("token kependekan, tempel token manual cloudflare lengkapnya.");
       return;
     }
     var lama = syncToken();
@@ -2738,63 +3162,83 @@
     } catch (e) {}
     $("sync-token").value = "";
     syncSekarang(true).then(function (ok) {
-      if (ok === "unauthorized") {
+      if (ok === "unauthorized" || ok === "dualwrite-unauthorized") {
         // Token salah jangan merusak sinkron yang sudah jalan.
         try {
           if (lama) localStorage.setItem(SYNC_TOKEN_KEY, lama);
           else localStorage.removeItem(SYNC_TOKEN_KEY);
         } catch (e) {}
+        if (ok === "dualwrite-unauthorized") {
+          syncStatusTeks("token manual ditolak cloudflare, token lama dikembalikan. sinkron firebase tetap jalan.");
+        }
       }
     });
   };
   $("sync-now").onclick = function () { syncSekarang(true); };
   $("sync-google").onclick = function () {
-    syncStatusTeks("meminta sesi login google...");
-    fetch(SYNC_BASE + "/auth/google/start", { method: "POST" })
-      .then(function (r) {
-        if (r.status === 503) {
-          throw new Error("login google belum diaktifkan di server arus sync. pakai token manual dulu.");
-        }
-        if (!r.ok) throw new Error("server sinkron lagi bermasalah (HTTP " + r.status + ").");
-        return r.json();
-      })
-      .then(function (data) {
-        syncStatusTeks("membuka login google di browser sistem, selesaikan di sana lalu balik ke arus...");
-        // Browser sistem, bukan webview arus.
-        if (Native && Native.openExternal) Native.openExternal({ url: data.auth_url });
-        else window.open(data.auth_url, "_system");
-        var mulai = Date.now();
-        var poll = function () {
-          if (Date.now() - mulai > 300000) {
-            syncStatusTeks("login google belum selesai dalam 5 menit. coba lagi.");
-            return;
+    var state = acakHex();
+    var nonce = acakHex();
+    // PKCE: verifier 64 char hex. code hasil hybrid tidak pernah
+    // ditukar (id_token saja yang dipakai), PKCE di sini syarat
+    // supaya Google menerima request-nya.
+    var verifier = acakHex() + acakHex();
+    var bukaLogin = function (challenge, method) {
+      try {
+        localStorage.setItem(FB_PENDING_KEY, JSON.stringify({
+          state: state, nonce: nonce, verifier: verifier, ts: Date.now()
+        }));
+      } catch (e) {}
+      var authUrl = "https://accounts.google.com/o/oauth2/v2/auth" +
+        "?client_id=" + encodeURIComponent(FB_GOOGLE_CLIENT_ID) +
+        "&redirect_uri=" + encodeURIComponent(FB_REDIRECT_URI) +
+        "&response_type=" + encodeURIComponent("code id_token") +
+        "&scope=" + encodeURIComponent("openid email profile") +
+        "&nonce=" + encodeURIComponent(nonce) +
+        "&state=" + encodeURIComponent(state) +
+        "&code_challenge=" + encodeURIComponent(challenge) +
+        "&code_challenge_method=" + method +
+        "&prompt=select_account";
+      syncStatusTeks("membuka login google di browser sistem, selesaikan di sana lalu balik ke arus. kalau google menolak atau tidak balik ke arus, pakai token manual cloudflare.");
+      // Browser sistem / Custom Tab, bukan webview arus.
+      if (Native && Native.openExternal) Native.openExternal({ url: authUrl });
+      else window.open(authUrl, "_system");
+    };
+    if (window.crypto && window.crypto.subtle &&
+        window.crypto.subtle.digest) {
+      // S256: challenge = base64url(SHA-256(verifier)).
+      var byteVerifier = new Uint8Array(verifier.length);
+      for (var i = 0; i < verifier.length; i++) {
+        byteVerifier[i] = verifier.charCodeAt(i);
+      }
+      window.crypto.subtle.digest("SHA-256", byteVerifier)
+        .then(function (buf) {
+          var byte = new Uint8Array(buf);
+          var bin = "";
+          for (var j = 0; j < byte.length; j++) {
+            bin += String.fromCharCode(byte[j]);
           }
-          fetch(SYNC_BASE + "/auth/google/poll", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ poll_token: data.poll_token })
-          }).then(function (r) { return r.json(); })
-            .then(function (hasil) {
-              if (hasil.status === "done" && hasil.token) {
-                try {
-                  localStorage.setItem(SYNC_TOKEN_KEY, hasil.token);
-                  localStorage.setItem(SYNC_EMAIL_KEY, hasil.email || "");
-                } catch (e) {}
-                syncSekarang(true);
-              } else {
-                setTimeout(poll, 2000);
-              }
-            })
-            .catch(function () { setTimeout(poll, 2000); });
-        };
-        setTimeout(poll, 2000);
-      })
-      .catch(function (e) {
-        syncStatusTeks("login google gagal: " +
-          (e && e.message ? e.message : "tidak bisa nyambung ke server sinkron."));
-      });
+          var challenge = window.btoa(bin)
+            .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+          bukaLogin(challenge, "S256");
+        })
+        .catch(function () { bukaLogin(verifier, "plain"); });
+    } else {
+      // Fallback plain kalau crypto.subtle tidak tersedia (webview
+      // lama / bukan secure context): challenge = verifier apa
+      // adanya. Aman di sini karena code-nya tidak pernah ditukar,
+      // jadi verifier yang kelihatan di URL tidak membuka apa-apa;
+      // yang dipakai tetap id_token yang divalidasi nonce/state.
+      bukaLogin(verifier, "plain");
+    }
   };
   $("sync-disconnect").onclick = function () {
+    if (fbSesi()) {
+      fbHapusSesi();
+      syncStatusTeks(syncToken().length >= 16
+        ? "sesi firebase diputus di hp ini. token manual cloudflare masih tersimpan, jadi sinkron cadangan cloudflare tetap jalan; tekan putuskan lagi buat menghapus token manual itu juga. data di server dan bookmark lokal tidak disentuh."
+        : "sesi firebase diputus di hp ini. data di firestore dan bookmark lokal tidak disentuh.");
+      return;
+    }
     try {
       localStorage.removeItem(SYNC_TOKEN_KEY);
       localStorage.removeItem(SYNC_EMAIL_KEY);

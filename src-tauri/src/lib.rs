@@ -734,21 +734,38 @@ mod update_tests {
     }
 }
 
-// ---------- sinkron bookmark: server Arus Sync (Cloudflare Workers) ----------
-// Server: GET/PUT /bookmarks dengan header Authorization: Bearer <token>.
-// Token = kunci akun; token yang sama di PC/HP/ArusinOS = data yang sama.
-// Token cuma disimpan lokal di sync.json (app data dir), tidak pernah
-// ikut ekspor, log, atau repo. Merge = gabungan dedupe per URL: sinkron
-// tidak pernah menghapus bookmark lokal diam-diam. Konsekuensi jujurnya:
-// penghapusan belum menyebar antar perangkat (belum ada tombstone),
-// bookmark yang dihapus di satu mesin bisa balik dari server.
+// ---------- sinkron bookmark: Firebase (utama) + Cloudflare (cadangan) ----------
+// Jalur utama sekarang Firebase: login Google (OAuth desktop loopback,
+// hybrid "code id_token" + PKCE S256; yang dipakai cuma id_token-nya,
+// code-nya diabaikan karena tukar code butuh client_secret yang memang
+// tidak ada) ditukar jadi sesi Firebase Auth, bookmark disimpan di
+// Firestore users/{uid}/sync/bookmarks. Server lama Arus Sync
+// (Cloudflare Workers, GET/PUT /bookmarks Bearer token manual) TIDAK
+// dimatikan: token manual tetap jadi cadangan — sesudah sinkron Firebase
+// sukses, salinan hasil gabungan juga ditulis ke Cloudflare (dual-write,
+// GET dulu lalu merge biar tidak menimpa bookmark dari perangkat lama),
+// dan kalau Firebase gagal sinkron jatuh ke jalur Cloudflare lama.
+// Token/sesi cuma disimpan lokal di sync.json (app data dir), tidak
+// pernah ikut ekspor, log, atau repo. Merge = gabungan dedupe per URL:
+// sinkron tidak pernah menghapus bookmark lokal diam-diam. Konsekuensi
+// jujurnya: penghapusan belum menyebar antar perangkat (belum ada
+// tombstone), bookmark yang dihapus di satu mesin bisa balik dari server.
 
-const SYNC_BASE: &str = "https://arus-sync.alvinor803.workers.dev";
 const SYNC_URL: &str = "https://arus-sync.alvinor803.workers.dev/bookmarks";
 const SYNC_MAX_BYTES: usize = 512 * 1024;
 
+// Konfigurasi publik Firebase project arusin-sync (apiKey/appId memang
+// publik, keamanan dijaga Firestore rules users/{uid}/** punya uid itu).
+const FIREBASE_API_KEY: &str = "AIzaSyBAZ9XgdWnRRRgtb5ytS6k7a58_Y9EP5Xs";
+const FIREBASE_PROJECT_ID: &str = "arusin-sync";
+// OAuth client tipe Desktop; tidak ada client secret dan tidak dicari.
+const GOOGLE_DESKTOP_CLIENT_ID: &str =
+    "813448864664-pauutpbahqn2rpio7cmlt5omi34ntit4.apps.googleusercontent.com";
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct SyncState {
+    /// Token manual Cloudflare lama (cadangan/dual-write). Field lama,
+    /// jangan ditimpa sesi Firebase biar migrasi & fallback tetap jalan.
     #[serde(default)]
     token: String,
     /// ISO 8601 UTC sinkron sukses terakhir; kosong = belum pernah.
@@ -760,6 +777,34 @@ struct SyncState {
     /// token manual. Cuma buat ditampilkan di pengaturan.
     #[serde(default)]
     email: String,
+    /// Refresh token Firebase Auth; kosong = belum login Firebase.
+    #[serde(default)]
+    firebase_refresh_token: String,
+    /// uid Firebase (localId), kunci dokumen Firestore.
+    #[serde(default)]
+    firebase_uid: String,
+    /// ID token Firebase terakhir + kedaluwarsanya (unix detik), biar
+    /// tidak refresh tiap sinkron. Boleh basi, di-refresh otomatis.
+    #[serde(default)]
+    firebase_id_token: String,
+    #[serde(default)]
+    firebase_id_token_expires_at: u64,
+    /// ISO 8601 UTC migrasi Cloudflare -> Firebase beres + terverifikasi.
+    #[serde(default)]
+    migrated_at: String,
+    /// Sesi Firebase ditolak server (refresh 400): pengguna harus masuk
+    /// lagi dengan Google. Data lokal & token cadangan tidak disentuh.
+    #[serde(default)]
+    firebase_needs_relogin: bool,
+}
+
+impl SyncState {
+    fn has_firebase(&self) -> bool {
+        !self.firebase_refresh_token.trim().is_empty() && !self.firebase_uid.trim().is_empty()
+    }
+    fn has_manual_token(&self) -> bool {
+        self.token.trim().len() >= 16
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -770,6 +815,10 @@ struct SyncStatus {
     count: usize,
     /// Bookmark baru yang masuk dari server pada sinkron ini.
     added: usize,
+    /// Catatan buat UI: fallback, dual-write gagal, migrasi, dsb.
+    note: String,
+    /// Sesi Google kedaluwarsa, pengguna perlu masuk lagi.
+    needs_relogin: bool,
 }
 
 fn load_sync_state(app: &AppHandle) -> SyncState {
@@ -789,12 +838,21 @@ fn save_sync_state(app: &AppHandle, st: &SyncState) {
 
 fn sync_status_of(app: &AppHandle, added: usize) -> SyncStatus {
     let st = load_sync_state(app);
+    let note = if st.firebase_needs_relogin && st.has_manual_token() {
+        "sesi google kedaluwarsa, masuk lagi dengan google. sementara sinkron jalan lewat token cadangan cloudflare.".to_string()
+    } else if st.firebase_needs_relogin {
+        "sesi google kedaluwarsa, masuk lagi dengan google.".to_string()
+    } else {
+        String::new()
+    };
     SyncStatus {
-        configured: st.token.trim().len() >= 16,
+        configured: st.has_firebase() || st.has_manual_token(),
         email: st.email.clone(),
-        last_sync: st.last_sync,
+        last_sync: st.last_sync.clone(),
         count: load_bookmarks(app).len(),
         added,
+        note,
+        needs_relogin: st.firebase_needs_relogin,
     }
 }
 
@@ -830,6 +888,33 @@ fn merge_bookmarks(local: Vec<Bookmark>, remote: Vec<Bookmark>) -> (Vec<Bookmark
     (merged, added)
 }
 
+/// Merge remote ke bookmark lokal + simpan, di bawah kunci file biar
+/// tidak tabrakan sama bookmark_add/remove yang jalan barengan.
+fn merge_into_local(app: &AppHandle, remote: Vec<Bookmark>) -> (Vec<Bookmark>, usize) {
+    let _guard = FILE_LOCK.lock().unwrap();
+    let (merged, added) = merge_bookmarks(load_bookmarks(app), remote);
+    save_bookmarks(app, &merged);
+    (merged, added)
+}
+
+/// Payload sinkron persis format lama: JSON array [{title,url}] cuma
+/// http/https. Cap 512 KB tetap, pesan jelas kalau kegedean.
+fn sync_payload(merged: &[Bookmark]) -> Result<String, String> {
+    let payload: Vec<Bookmark> = merged
+        .iter()
+        .filter(|b| b.url.starts_with("http://") || b.url.starts_with("https://"))
+        .cloned()
+        .collect();
+    let text =
+        serde_json::to_string(&payload).map_err(|_| "gagal menyusun data sinkron.".to_string())?;
+    if text.len() > SYNC_MAX_BYTES {
+        return Err(
+            "bookmark kegedean buat disinkron (maks 512 kb). kurangi bookmark dulu.".into(),
+        );
+    }
+    Ok(text)
+}
+
 fn sync_agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(std::time::Duration::from_secs(10))
@@ -855,16 +940,798 @@ fn sync_http_error(e: ureq::Error) -> String {
     }
 }
 
-/// Satu putaran sinkron: ambil dari server, merge dedupe ke lokal,
-/// kirim hasil gabungan balik ke server. Blokir jaringan, jadi
-/// panggil dari spawn_blocking / thread, bukan thread UI.
-fn sync_run(app: &AppHandle) -> Result<SyncStatus, String> {
-    let mut st = load_sync_state(app);
-    let token = st.token.trim().to_string();
-    if token.len() < 16 {
-        return Err("token sinkron belum diisi. tempel tokennya dulu di pengaturan sinkron.".into());
+// ---------- util kecil: percent-encoding, base64url, SHA-256, acak ----------
+// Semua manual biar tidak nambah dependency (tidak ada crate sha2/rand).
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
     }
-    let agent = sync_agent();
+    out
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(v) => {
+                        out.push(v);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Parameter "a=1&b=2" (fragment OAuth / form) -> pasangan ter-decode.
+fn parse_params(s: &str) -> Vec<(String, String)> {
+    s.split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| match p.split_once('=') {
+            Some((k, v)) => (percent_decode(k), percent_decode(v)),
+            None => (percent_decode(p), String::new()),
+        })
+        .collect()
+}
+
+fn param<'a>(params: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    params
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
+}
+
+const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+fn base64url_encode(data: &[u8]) -> String {
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0] as u32,
+            *chunk.get(1).unwrap_or(&0) as u32,
+            *chunk.get(2).unwrap_or(&0) as u32,
+        ];
+        let n = (b[0] << 16) | (b[1] << 8) | b[2];
+        out.push(B64URL[(n >> 18) as usize & 63] as char);
+        out.push(B64URL[(n >> 12) as usize & 63] as char);
+        if chunk.len() > 1 {
+            out.push(B64URL[(n >> 6) as usize & 63] as char);
+        }
+        if chunk.len() > 2 {
+            out.push(B64URL[n as usize & 63] as char);
+        }
+    }
+    out
+}
+
+fn base64url_decode(s: &str) -> Result<Vec<u8>, String> {
+    let mut out: Vec<u8> = Vec::with_capacity(s.len() * 3 / 4);
+    let mut acc: u32 = 0;
+    let mut bits: u32 = 0;
+    for c in s.bytes() {
+        if c == b'=' {
+            break;
+        }
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return Err("base64url tidak valid.".into()),
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Ok(out)
+}
+
+/// SHA-256 (FIPS 180-4) implementasi kecil buat code_challenge PKCE
+/// S256; tidak ada crate sha2 dan tidak nambah dependency buat ini.
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+    for block in msg.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                block[i * 4],
+                block[i * 4 + 1],
+                block[i * 4 + 2],
+                block[i * 4 + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
+            (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (hi, v) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *hi = hi.wrapping_add(v);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (i, v) in h.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&v.to_be_bytes());
+    }
+    out
+}
+
+#[cfg(windows)]
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(
+        h_algorithm: *mut std::ffi::c_void,
+        pb_buffer: *mut u8,
+        cb_buffer: u32,
+        dw_flags: u32,
+    ) -> i32;
+}
+
+/// Byte acak dari OS (/dev/urandom, BCryptGenRandom di Windows) buat
+/// nonce/state/code_verifier. Fallback xorshift cuma kalau sumber OS
+/// gagal total, biar login tidak mati gara-gara itu.
+fn random_bytes(n: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; n];
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            if f.read_exact(&mut buf).is_ok() {
+                return buf;
+            }
+        }
+    }
+    #[cfg(windows)]
+    unsafe {
+        // BCRYPT_USE_SYSTEM_PREFERRED_RNG = 0x00000002, algoritma null.
+        let status = BCryptGenRandom(
+            std::ptr::null_mut(),
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+            0x0000_0002,
+        );
+        if status == 0 {
+            return buf;
+        }
+    }
+    let mut seed = (unix_now() as u64)
+        ^ ((std::process::id() as u64) << 32)
+        ^ (std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as u64)
+            .unwrap_or(0)
+            << 16)
+        | 1;
+    for b in buf.iter_mut() {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        *b = (seed >> 32) as u8;
+    }
+    buf
+}
+
+fn random_hex(nbytes: usize) -> String {
+    random_bytes(nbytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+// ---------- login Google: OAuth desktop loopback ----------
+// response_type=id_token murni ditolak desktop client Google
+// (unsupported_response_type, terverifikasi tes nyata), jadi hybrid
+// "code id_token" + PKCE S256: fragment berisi code+id_token+state,
+// yang dipakai cuma id_token. Code sengaja diabaikan — menukarnya
+// butuh client_secret ("client_secret is missing", terverifikasi),
+// dan id_token sudah cukup buat Firebase signInWithIdp yang sekaligus
+// memverifikasi tanda tangan JWT-nya di server Google/Firebase.
+
+/// Validasi klaim id_token Google: nonce harus punya kita, aud =
+/// client ID desktop, iss Google, exp belum lewat (toleransi 60 detik
+/// buat jam perangkat yang meleset dikit). Tanda tangan tidak dicek
+/// lokal: token datang lewat redirect loopback dari accounts.google.com
+/// dan Firebase memverifikasinya pas signInWithIdp.
+fn validate_google_id_token(
+    token: &str,
+    expected_nonce: &str,
+    now: u64,
+) -> Result<serde_json::Value, String> {
+    let mut parts = token.split('.');
+    let (_header, payload, _sig) = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(h), Some(p), Some(s), None) if !h.is_empty() && !p.is_empty() && !s.is_empty() => {
+            (h, p, s)
+        }
+        _ => return Err("id_token google tidak berbentuk JWT.".into()),
+    };
+    let raw =
+        base64url_decode(payload).map_err(|_| "isi id_token google tidak kebaca.".to_string())?;
+    let claims: serde_json::Value = serde_json::from_slice(&raw)
+        .map_err(|_| "isi id_token google tidak kebaca.".to_string())?;
+    let iss = claims.get("iss").and_then(|v| v.as_str()).unwrap_or("");
+    if iss != "accounts.google.com" && iss != "https://accounts.google.com" {
+        return Err("id_token bukan dari google, login dibatalkan.".into());
+    }
+    let aud_ok = match claims.get("aud") {
+        Some(serde_json::Value::String(a)) => a == GOOGLE_DESKTOP_CLIENT_ID,
+        Some(serde_json::Value::Array(list)) => list
+            .iter()
+            .any(|a| a.as_str() == Some(GOOGLE_DESKTOP_CLIENT_ID)),
+        _ => false,
+    };
+    if !aud_ok {
+        return Err("id_token google bukan buat aplikasi ini, login dibatalkan.".into());
+    }
+    if claims.get("nonce").and_then(|v| v.as_str()) != Some(expected_nonce) {
+        return Err("nonce login google tidak cocok, login dibatalkan. coba lagi.".into());
+    }
+    let exp = claims.get("exp").and_then(|v| v.as_u64()).unwrap_or(0);
+    if exp + 60 <= now {
+        return Err("id_token google sudah kedaluwarsa, coba masuk lagi.".into());
+    }
+    Ok(claims)
+}
+
+/// Halaman kecil yang disajikan listener loopback di GET /: fragment
+/// (#code=...&id_token=...) tidak pernah terkirim ke server, jadi JS
+/// halaman ini yang membacanya lalu POST ke /callback di listener yang
+/// sama. Query (?error=...) ikut diteruskan buat jaga-jaga.
+const LOOPBACK_PAGE: &str = r#"<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>masuk arus</title></head>
+<body style="font-family:sans-serif;background:#0f1417;color:#e8f0f2;display:grid;place-items:center;height:100vh;margin:0">
+<div id="msg">menyelesaikan login google...</div>
+<script>
+var frag = location.hash ? location.hash.slice(1) : location.search.slice(1);
+history.replaceState(null, "", "/");
+fetch("/callback", {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: frag})
+  .then(function (r) { return r.text(); })
+  .then(function (t) { document.getElementById("msg").textContent = t; })
+  .catch(function () { document.getElementById("msg").textContent = "gagal mengirim hasil login ke arus. coba lagi dari arus."; });
+</script></body></html>"#;
+
+fn loopback_respond(stream: &mut std::net::TcpStream, status: &str, ctype: &str, body: &str) {
+    use std::io::Write;
+    let resp = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.flush();
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Baca satu request HTTP kecil dari listener loopback.
+/// Balik (method, path, body) atau None kalau tidak kebaca/kegedean.
+fn read_loopback_request(stream: &mut std::net::TcpStream) -> Option<(String, String, String)> {
+    use std::io::Read;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        if let Some(pos) = find_subslice(&buf, b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&buf[..pos]).into_owned();
+            let content_len = head
+                .lines()
+                .skip(1)
+                .find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    if k.trim().eq_ignore_ascii_case("content-length") {
+                        v.trim().parse::<usize>().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
+            if buf.len() >= pos + 4 + content_len {
+                let mut first = head.lines().next()?.split_whitespace();
+                let method = first.next()?.to_string();
+                let path = first.next()?.to_string();
+                let body =
+                    String::from_utf8_lossy(&buf[pos + 4..pos + 4 + content_len]).into_owned();
+                return Some((method, path, body));
+            }
+        }
+        if buf.len() > 128 * 1024 {
+            return None;
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) => return None,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Err(_) => return None,
+        }
+    }
+}
+
+/// Pesan jelas buat error OAuth dari Google (error=... di fragment).
+fn google_oauth_error(params: &[(String, String)]) -> String {
+    let error = param(params, "error").unwrap_or("tidak_diketahui");
+    let desc = param(params, "error_description").unwrap_or("");
+    match error {
+        "access_denied" => "login google dibatalkan di browser. coba lagi kalau mau masuk.".into(),
+        _ if desc.is_empty() => format!("login google gagal ({error}). coba lagi."),
+        _ => format!("login google gagal ({error}: {desc}). coba lagi."),
+    }
+}
+
+/// Buka login Google di browser sistem, tunggu redirect loopback,
+/// balik id_token yang sudah tervalidasi. Timeout 5 menit.
+fn google_login_via_loopback() -> Result<String, String> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")
+        .map_err(|_| "tidak bisa membuka port lokal buat login google.".to_string())?;
+    let port = listener
+        .local_addr()
+        .map_err(|_| "tidak bisa membuka port lokal buat login google.".to_string())?
+        .port();
+    let nonce = random_hex(32);
+    let state = random_hex(32);
+    // PKCE S256: verifier acak 48 byte -> 64 karakter base64url,
+    // challenge = base64url(sha256(verifier)).
+    let verifier = base64url_encode(&random_bytes(48));
+    let challenge = base64url_encode(&sha256(verifier.as_bytes()));
+    let redirect_uri = format!("http://127.0.0.1:{port}/");
+    let auth_url = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type={}&scope={}&nonce={}&state={}&code_challenge={}&code_challenge_method=S256&prompt=select_account",
+        percent_encode(GOOGLE_DESKTOP_CLIENT_ID),
+        percent_encode(&redirect_uri),
+        percent_encode("code id_token"),
+        percent_encode("openid email profile"),
+        percent_encode(&nonce),
+        percent_encode(&state),
+        percent_encode(&challenge),
+    );
+    open_system_browser(&auth_url)?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|_| "listener login google gagal jalan.".to_string())?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    loop {
+        if std::time::Instant::now() >= deadline {
+            return Err("login google belum selesai dalam 5 menit. coba lagi, selesaikan loginnya di browser yang terbuka.".into());
+        }
+        let (mut stream, _) = match listener.accept() {
+            Ok(pair) => pair,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                continue;
+            }
+            Err(_) => return Err("listener login google gagal jalan.".into()),
+        };
+        let _ = stream.set_nonblocking(false);
+        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+        let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+        let (method, path, body) = match read_loopback_request(&mut stream) {
+            Some(req) => req,
+            None => continue,
+        };
+        let path_only = path.split('?').next().unwrap_or("");
+        if method == "GET" && path_only == "/" {
+            loopback_respond(&mut stream, "200 OK", "text/html", LOOPBACK_PAGE);
+            continue;
+        }
+        if method == "POST" && path_only == "/callback" {
+            let params = parse_params(&body);
+            if param(&params, "error").is_some() {
+                let msg = google_oauth_error(&params);
+                loopback_respond(
+                    &mut stream,
+                    "200 OK",
+                    "text/plain",
+                    "login google gagal, balik ke arus buat lihat alasannya.",
+                );
+                return Err(msg);
+            }
+            let Some(id_token) = param(&params, "id_token") else {
+                // POST nyasar tanpa hasil login: abaikan, tetap menunggu.
+                loopback_respond(
+                    &mut stream,
+                    "400 Bad Request",
+                    "text/plain",
+                    "tidak ada hasil login.",
+                );
+                continue;
+            };
+            if param(&params, "state") != Some(state.as_str()) {
+                loopback_respond(
+                    &mut stream,
+                    "200 OK",
+                    "text/plain",
+                    "login google ditolak, balik ke arus.",
+                );
+                return Err(
+                    "state login google tidak cocok, login dibatalkan demi keamanan. coba lagi."
+                        .into(),
+                );
+            }
+            let id_token = id_token.to_string();
+            match validate_google_id_token(&id_token, &nonce, unix_now()) {
+                Ok(_) => {
+                    loopback_respond(
+                        &mut stream,
+                        "200 OK",
+                        "text/plain",
+                        "login google beres, tab ini boleh ditutup. balik ke arus ya.",
+                    );
+                    return Ok(id_token);
+                }
+                Err(e) => {
+                    loopback_respond(
+                        &mut stream,
+                        "200 OK",
+                        "text/plain",
+                        "login google ditolak, balik ke arus buat lihat alasannya.",
+                    );
+                    return Err(e);
+                }
+            }
+        }
+        loopback_respond(&mut stream, "404 Not Found", "text/plain", "tidak ada.");
+    }
+}
+
+// ---------- Firebase Auth REST ----------
+
+struct FirebaseSession {
+    id_token: String,
+    refresh_token: String,
+    uid: String,
+    email: String,
+    expires_in: u64,
+}
+
+/// Pesan error dari badan jawaban Google/Firebase, dua bentuk:
+/// {"error":{"message":"..."}} dan {"error":"...","error_description":"..."}.
+fn api_error_message(data: &serde_json::Value) -> Option<String> {
+    match data.get("error") {
+        Some(serde_json::Value::Object(o)) => o
+            .get("message")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        Some(serde_json::Value::String(s)) => {
+            let desc = data
+                .get("error_description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            Some(if desc.is_empty() {
+                s.clone()
+            } else {
+                format!("{s}: {desc}")
+            })
+        }
+        _ => None,
+    }
+}
+
+fn json_u64(data: &serde_json::Value, key: &str) -> u64 {
+    match data.get(key) {
+        Some(serde_json::Value::String(s)) => s.parse().unwrap_or(0),
+        Some(v) => v.as_u64().unwrap_or(0),
+        None => 0,
+    }
+}
+
+fn parse_signin_response(data: &serde_json::Value) -> Result<FirebaseSession, String> {
+    if let Some(msg) = api_error_message(data) {
+        return Err(format!("firebase menolak login google: {msg}"));
+    }
+    let get = |k: &str| {
+        data.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let session = FirebaseSession {
+        id_token: get("idToken"),
+        refresh_token: get("refreshToken"),
+        uid: get("localId"),
+        email: get("email"),
+        expires_in: json_u64(data, "expiresIn"),
+    };
+    if session.id_token.is_empty() || session.refresh_token.is_empty() || session.uid.is_empty() {
+        return Err("jawaban firebase tidak lengkap, coba masuk lagi.".into());
+    }
+    Ok(session)
+}
+
+fn parse_refresh_response(data: &serde_json::Value) -> Result<FirebaseSession, String> {
+    if let Some(msg) = api_error_message(data) {
+        return Err(msg);
+    }
+    let get = |k: &str| {
+        data.get(k)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let session = FirebaseSession {
+        id_token: get("id_token"),
+        refresh_token: get("refresh_token"),
+        uid: get("user_id"),
+        email: String::new(),
+        expires_in: json_u64(data, "expires_in"),
+    };
+    if session.id_token.is_empty() || session.refresh_token.is_empty() {
+        return Err("jawaban refresh firebase tidak lengkap.".into());
+    }
+    Ok(session)
+}
+
+/// Kirim request JSON/form ke API Google/Firebase, balik JSON-nya.
+/// Error HTTP membawa pesan dari badan jawaban kalau ada.
+fn firebase_call(
+    req: ureq::Request,
+    content_type: &str,
+    body: &str,
+    konteks: &str,
+) -> Result<serde_json::Value, (u16, String)> {
+    match req.set("Content-Type", content_type).send_string(body) {
+        Ok(resp) => resp
+            .into_string()
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .ok_or((0, format!("jawaban {konteks} tidak kebaca."))),
+        Err(ureq::Error::Status(code, resp)) => {
+            let text = resp.into_string().unwrap_or_default();
+            let msg = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| api_error_message(&v))
+                .unwrap_or_else(|| format!("HTTP {code}"));
+            Err((code, format!("{konteks} gagal: {msg}")))
+        }
+        Err(e) => Err((0, sync_http_error(e))),
+    }
+}
+
+/// Tukar id_token Google jadi sesi Firebase Auth.
+fn firebase_sign_in(agent: &ureq::Agent, google_id_token: &str) -> Result<FirebaseSession, String> {
+    let body = serde_json::json!({
+        "postBody": format!(
+            "id_token={}&providerId=google.com",
+            percent_encode(google_id_token)
+        ),
+        "requestUri": "http://localhost",
+        "returnSecureToken": true,
+        "returnIdpCredential": true,
+    })
+    .to_string();
+    let url = format!(
+        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={FIREBASE_API_KEY}"
+    );
+    let data = firebase_call(
+        agent.post(&url),
+        "application/json",
+        &body,
+        "login firebase",
+    )
+    .map_err(|(_, msg)| msg)?;
+    parse_signin_response(&data)
+}
+
+/// ID token Firebase yang masih berlaku: pakai cache sync.json kalau
+/// belum kedaluwarsa, kalau tidak refresh. Refresh ditolak (400) =
+/// sesi mati: tandai perlu masuk lagi, hapus refresh/id token, data
+/// lokal dan token cadangan aman.
+fn firebase_id_token(app: &AppHandle, agent: &ureq::Agent) -> Result<String, String> {
+    let st = load_sync_state(app);
+    if !st.firebase_id_token.is_empty() && st.firebase_id_token_expires_at > unix_now() + 60 {
+        return Ok(st.firebase_id_token.clone());
+    }
+    if st.firebase_refresh_token.trim().is_empty() {
+        return Err("belum masuk dengan google. masuk dulu di pengaturan sinkron.".into());
+    }
+    let body = format!(
+        "grant_type=refresh_token&refresh_token={}",
+        percent_encode(st.firebase_refresh_token.trim())
+    );
+    let url = format!("https://securetoken.googleapis.com/v1/token?key={FIREBASE_API_KEY}");
+    let data = match firebase_call(
+        agent.post(&url),
+        "application/x-www-form-urlencoded",
+        &body,
+        "refresh sesi firebase",
+    ) {
+        Ok(data) => data,
+        Err((400, _)) => {
+            let mut st = load_sync_state(app);
+            st.firebase_refresh_token = String::new();
+            st.firebase_id_token = String::new();
+            st.firebase_id_token_expires_at = 0;
+            st.firebase_needs_relogin = true;
+            save_sync_state(app, &st);
+            return Err(
+                "sesi google kedaluwarsa atau dicabut, masuk lagi dengan google di pengaturan sinkron."
+                    .into(),
+            );
+        }
+        Err((_, msg)) => return Err(msg),
+    };
+    let session = parse_refresh_response(&data)
+        .map_err(|msg| format!("refresh sesi firebase gagal: {msg}"))?;
+    let mut st = load_sync_state(app);
+    st.firebase_refresh_token = session.refresh_token;
+    st.firebase_id_token = session.id_token.clone();
+    st.firebase_id_token_expires_at = unix_now() + session.expires_in.max(60);
+    if !session.uid.is_empty() {
+        st.firebase_uid = session.uid;
+    }
+    st.firebase_needs_relogin = false;
+    save_sync_state(app, &st);
+    Ok(session.id_token)
+}
+
+// ---------- Firestore REST ----------
+
+fn firestore_doc_url(uid: &str) -> String {
+    format!(
+        "https://firestore.googleapis.com/v1/projects/{FIREBASE_PROJECT_ID}/databases/(default)/documents/users/{uid}/sync/bookmarks"
+    )
+}
+
+/// Dokumen Firestore -> daftar bookmark. payload = stringValue berisi
+/// JSON array [{title,url}] persis format lama. Dokumen kosong/tanpa
+/// payload = daftar kosong.
+fn parse_firestore_doc(data: &serde_json::Value) -> Result<Vec<Bookmark>, String> {
+    let Some(payload) = data
+        .get("fields")
+        .and_then(|f| f.get("payload"))
+        .and_then(|p| p.get("stringValue"))
+        .and_then(|v| v.as_str())
+    else {
+        return Ok(Vec::new());
+    };
+    if payload.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str(payload).map_err(|_| "data bookmark di firebase tidak kebaca.".to_string())
+}
+
+fn firestore_get(agent: &ureq::Agent, uid: &str, id_token: &str) -> Result<Vec<Bookmark>, String> {
+    let auth = format!("Bearer {id_token}");
+    match agent
+        .get(&firestore_doc_url(uid))
+        .set("Authorization", &auth)
+        .call()
+    {
+        Ok(resp) => {
+            let text = resp
+                .into_string()
+                .map_err(|_| "jawaban firebase tidak kebaca.".to_string())?;
+            let data: serde_json::Value = serde_json::from_str(&text)
+                .map_err(|_| "jawaban firebase tidak kebaca.".to_string())?;
+            parse_firestore_doc(&data)
+        }
+        // Belum pernah sinkron = dokumen belum ada = kosong, bukan error.
+        Err(ureq::Error::Status(404, _)) => Ok(Vec::new()),
+        Err(ureq::Error::Status(code, resp)) => {
+            let text = resp.into_string().unwrap_or_default();
+            let msg = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| api_error_message(&v))
+                .unwrap_or_else(|| format!("HTTP {code}"));
+            Err(format!("ambil bookmark dari firebase gagal: {msg}"))
+        }
+        Err(e) => Err(sync_http_error(e)),
+    }
+}
+
+fn firestore_patch(
+    agent: &ureq::Agent,
+    uid: &str,
+    id_token: &str,
+    payload: &str,
+    updated_at: &str,
+) -> Result<(), String> {
+    let url = format!(
+        "{}?updateMask.fieldPaths=payload&updateMask.fieldPaths=updated_at",
+        firestore_doc_url(uid)
+    );
+    let body = serde_json::json!({
+        "fields": {
+            "payload": { "stringValue": payload },
+            "updated_at": { "stringValue": updated_at },
+        }
+    })
+    .to_string();
+    let auth = format!("Bearer {id_token}");
+    match agent
+        .patch(&url)
+        .set("Authorization", &auth)
+        .set("Content-Type", "application/json")
+        .send_string(&body)
+    {
+        Ok(_) => Ok(()),
+        Err(ureq::Error::Status(code, resp)) => {
+            let text = resp.into_string().unwrap_or_default();
+            let msg = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| api_error_message(&v))
+                .unwrap_or_else(|| format!("HTTP {code}"));
+            Err(format!("simpan bookmark ke firebase gagal: {msg}"))
+        }
+        Err(e) => Err(sync_http_error(e)),
+    }
+}
+
+// ---------- Cloudflare lama (cadangan / dual-write) ----------
+
+fn cloudflare_get(agent: &ureq::Agent, token: &str) -> Result<Vec<Bookmark>, String> {
     let auth = format!("Bearer {token}");
     let resp = agent
         .get(SYNC_URL)
@@ -876,57 +1743,200 @@ fn sync_run(app: &AppHandle) -> Result<SyncStatus, String> {
         .map_err(|_| "jawaban server sinkron tidak kebaca.".to_string())?;
     let data: serde_json::Value = serde_json::from_str(&text)
         .map_err(|_| "jawaban server sinkron tidak kebaca.".to_string())?;
-    let remote: Vec<Bookmark> = data
+    Ok(data
         .get("bookmarks")
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
+        .unwrap_or_default())
+}
 
-    // Merge + simpan lokal di bawah kunci file biar tidak tabrakan
-    // sama bookmark_add/remove yang jalan barengan.
-    let (merged, added) = {
-        let _guard = FILE_LOCK.lock().unwrap();
-        let (merged, added) = merge_bookmarks(load_bookmarks(app), remote);
-        save_bookmarks(app, &merged);
-        (merged, added)
-    };
-
-    let payload: Vec<Bookmark> = merged
-        .iter()
-        .filter(|b| b.url.starts_with("http://") || b.url.starts_with("https://"))
-        .cloned()
-        .collect();
-    let body = serde_json::json!({ "bookmarks": payload });
-    let text = serde_json::to_string(&body)
-        .map_err(|_| "gagal menyusun data sinkron.".to_string())?;
-    if text.len() > SYNC_MAX_BYTES {
-        return Err("bookmark kegedean buat server sinkron (maks 512 kb).".into());
+fn cloudflare_put(agent: &ureq::Agent, token: &str, merged: &[Bookmark]) -> Result<(), String> {
+    let payload = sync_payload(merged)?;
+    let body = format!("{{\"bookmarks\":{payload}}}");
+    if body.len() > SYNC_MAX_BYTES {
+        return Err(
+            "bookmark kegedean buat disinkron (maks 512 kb). kurangi bookmark dulu.".into(),
+        );
     }
+    let auth = format!("Bearer {token}");
     agent
         .put(SYNC_URL)
         .set("Authorization", &auth)
         .set("Content-Type", "application/json")
-        .send_string(&text)
+        .send_string(&body)
         .map_err(sync_http_error)?;
+    Ok(())
+}
 
+// ---------- satu putaran sinkron ----------
+
+/// Jalur Firebase: GET Firestore, merge lokal, PATCH Firestore, lalu
+/// dual-write ke Cloudflare kalau token cadangan ada. Dual-write =
+/// GET Cloudflare dulu, merge (bookmark dari perangkat lama yang belum
+/// migrasi ikut masuk lokal + Firestore), baru PUT salinan gabungan.
+/// Kegagalan dual-write tidak menggagalkan sinkron, cuma dicatat.
+fn sync_run_firebase(
+    app: &AppHandle,
+    agent: &ureq::Agent,
+) -> Result<(usize, usize, String), String> {
+    let st = load_sync_state(app);
+    let uid = st.firebase_uid.trim().to_string();
+    let id_token = firebase_id_token(app, agent)?;
+    let remote = firestore_get(agent, &uid, &id_token)?;
+    let (mut merged, mut added) = merge_into_local(app, remote);
+    let payload = sync_payload(&merged)?;
+    firestore_patch(agent, &uid, &id_token, &payload, &iso8601_utc(unix_now()))?;
+
+    let mut note = String::new();
+    let st = load_sync_state(app);
+    if st.has_manual_token() {
+        let token = st.token.trim().to_string();
+        match cloudflare_get(agent, &token) {
+            Ok(remote_cf) => {
+                let (merged2, added_cf) = merge_into_local(app, remote_cf);
+                merged = merged2;
+                if added_cf > 0 {
+                    added += added_cf;
+                    // Yang baru dari Cloudflare sekalian naik ke Firestore.
+                    if let Err(e) = sync_payload(&merged).and_then(|p| {
+                        firestore_patch(agent, &uid, &id_token, &p, &iso8601_utc(unix_now()))
+                    }) {
+                        note = format!(
+                            "bookmark dari cadangan cloudflare masuk lokal, tapi naik ke firebase gagal ({e}); dicoba lagi sinkron berikutnya."
+                        );
+                    }
+                }
+                if note.is_empty() {
+                    if let Err(e) = cloudflare_put(agent, &token, &merged) {
+                        note = format!(
+                            "sinkron firebase beres, tapi salinan cadangan cloudflare gagal ditulis ({e})."
+                        );
+                    }
+                }
+            }
+            Err(e) => {
+                note = format!(
+                    "sinkron firebase beres, tapi cadangan cloudflare tidak kebaca ({e}); salinan cadangan tidak ditimpa."
+                );
+            }
+        }
+    }
+    Ok((merged.len(), added, note))
+}
+
+/// Jalur lama persis: GET Cloudflare, merge, PUT Cloudflare.
+fn sync_run_cloudflare(
+    app: &AppHandle,
+    agent: &ureq::Agent,
+    token: &str,
+) -> Result<(usize, usize), String> {
+    let remote = cloudflare_get(agent, token)?;
+    let (merged, added) = merge_into_local(app, remote);
+    cloudflare_put(agent, token, &merged)?;
+    Ok((merged.len(), added))
+}
+
+fn finish_sync(app: &AppHandle, total: usize, added: usize, note: String) -> SyncStatus {
+    let mut st = load_sync_state(app);
     st.last_sync = iso8601_utc(unix_now());
-    st.last_count = merged.len();
+    st.last_count = total;
     save_sync_state(app, &st);
     // Strip UI segarkan bookmark bar tanpa restart.
     {
         use tauri::Emitter;
-        let _ = app.emit("arus-bookmarks-changed", merged.len());
+        let _ = app.emit("arus-bookmarks-changed", total);
     }
-    Ok(sync_status_of(app, added))
+    let mut status = sync_status_of(app, added);
+    if !note.is_empty() {
+        status.note = note;
+    }
+    status
+}
+
+/// Satu putaran sinkron. Login Firebase ada -> jalur Firebase (dengan
+/// dual-write); Firebase gagal + token cadangan ada -> fallback jalur
+/// Cloudflare lama dan status menyebut fallback-nya; cuma token manual
+/// -> perilaku lama persis. Blokir jaringan, panggil dari
+/// spawn_blocking / thread, bukan thread UI.
+fn sync_run(app: &AppHandle) -> Result<SyncStatus, String> {
+    let st = load_sync_state(app);
+    let agent = sync_agent();
+    if st.has_firebase() {
+        return match sync_run_firebase(app, &agent) {
+            Ok((total, added, note)) => Ok(finish_sync(app, total, added, note)),
+            Err(e) => {
+                let st = load_sync_state(app);
+                if st.has_manual_token() {
+                    let token = st.token.trim().to_string();
+                    match sync_run_cloudflare(app, &agent, &token) {
+                        Ok((total, added)) => Ok(finish_sync(
+                            app,
+                            total,
+                            added,
+                            format!(
+                                "firebase gagal ({e}); sinkron jalan lewat cadangan cloudflare."
+                            ),
+                        )),
+                        Err(e2) => Err(format!("{e} cadangan cloudflare juga gagal: {e2}")),
+                    }
+                } else {
+                    Err(e)
+                }
+            }
+        };
+    }
+    if st.has_manual_token() {
+        let token = st.token.trim().to_string();
+        let (total, added) = sync_run_cloudflare(app, &agent, &token)?;
+        return Ok(finish_sync(app, total, added, String::new()));
+    }
+    if st.firebase_needs_relogin {
+        return Err(
+            "sesi google kedaluwarsa, masuk lagi dengan google di pengaturan sinkron.".into(),
+        );
+    }
+    Err("sinkron belum aktif. masuk dengan google, atau tempel token cadangan cloudflare di pengaturan sinkron.".into())
+}
+
+/// Migrasi pertama sesudah login Firebase (token lama ada, belum
+/// migrated): GET Cloudflare, merge lokal, tulis Firestore, GET
+/// verifikasi semua URL gabungan sudah ada di Firestore, baru tandai
+/// migrated_at. Token lama tetap disimpan buat dual-write/fallback.
+fn migrate_from_cloudflare(app: &AppHandle, agent: &ureq::Agent) -> Result<usize, String> {
+    let st = load_sync_state(app);
+    let token = st.token.trim().to_string();
+    let uid = st.firebase_uid.trim().to_string();
+    let id_token = firebase_id_token(app, agent)?;
+    let remote_cf = cloudflare_get(agent, &token)?;
+    let (merged, added) = merge_into_local(app, remote_cf);
+    let payload = sync_payload(&merged)?;
+    firestore_patch(agent, &uid, &id_token, &payload, &iso8601_utc(unix_now()))?;
+    let verify = firestore_get(agent, &uid, &id_token)?;
+    let missing = merged
+        .iter()
+        .filter(|b| b.url.starts_with("http://") || b.url.starts_with("https://"))
+        .filter(|b| !verify.iter().any(|v| v.url == b.url))
+        .count();
+    if missing > 0 {
+        return Err(format!(
+            "verifikasi migrasi gagal: {missing} bookmark belum ada di firebase."
+        ));
+    }
+    let mut st = load_sync_state(app);
+    st.migrated_at = iso8601_utc(unix_now());
+    save_sync_state(app, &st);
+    Ok(added)
 }
 
 static SYNC_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Auto-sinkron sesudah bookmark berubah, kalau token terisi.
-/// Diam-diam di latar; gagal (offline dsb.) tidak mengganggu browsing,
-/// status terakhir tetap kelihatan di pengaturan.
+/// Auto-sinkron sesudah bookmark berubah, kalau login Firebase atau
+/// token cadangan terisi. Diam-diam di latar; gagal (offline dsb.)
+/// tidak mengganggu browsing, status terakhir tetap kelihatan di
+/// pengaturan.
 fn maybe_auto_sync(app: &AppHandle) {
-    if load_sync_state(app).token.trim().len() < 16 {
+    let st = load_sync_state(app);
+    if !st.has_firebase() && !st.has_manual_token() {
         return;
     }
     if SYNC_RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -942,44 +1952,15 @@ fn maybe_auto_sync(app: &AppHandle) {
     });
 }
 
-#[cfg(test)]
-mod sync_tests {
-    use super::*;
-
-    fn bm(title: &str, url: &str) -> Bookmark {
-        Bookmark {
-            title: title.into(),
-            url: url.into(),
-        }
-    }
-
-    #[test]
-    fn merge_gabungan_dedupe_tidak_menghapus() {
-        let lokal = vec![
-            bm("tes a", "https://example.com/a"),
-            bm("sama lokal", "https://example.com/sama"),
-        ];
-        let server = vec![
-            bm("sama server", "https://example.com/sama"),
-            bm("tes b", "https://example.com/b"),
-            bm("jahat", "javascript:alert(1)"),
-        ];
-        let (hasil, added) = merge_bookmarks(lokal, server);
-        assert_eq!(added, 1);
-        assert_eq!(hasil.len(), 3);
-        // Judul lokal menang, tidak ada yang terhapus.
-        assert_eq!(hasil[1].title, "sama lokal");
-        assert!(hasil.iter().all(|b| b.url.starts_with("https://")));
-    }
-}
-
 #[tauri::command]
 fn sync_status(app: AppHandle) -> SyncStatus {
     sync_status_of(&app, 0)
 }
 
-/// Simpan token lokal lalu langsung sinkron sekali buat membuktikan
-/// tokennya diterima server. Token salah = tidak disimpan.
+/// Simpan token cadangan Cloudflare lalu langsung sinkron sekali buat
+/// membuktikan tokennya diterima. Token salah = tidak disimpan.
+/// Sesi Firebase (kalau ada) tidak disentuh; email cuma dikosongkan
+/// kalau tidak ada sesi Firebase, sesuai semantik lama.
 #[tauri::command]
 async fn sync_connect(app: AppHandle, token: String) -> Result<SyncStatus, String> {
     let token = token.trim().to_string();
@@ -987,11 +1968,28 @@ async fn sync_connect(app: AppHandle, token: String) -> Result<SyncStatus, Strin
         return Err("token sinkron kependekan (min 16 karakter). tempel token lengkapnya.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        // Kalau Firebase aktif, sinkron utama tidak menyentuh token ini
+        // kecuali dual-write, jadi buktikan dulu tokennya diterima
+        // Cloudflare. Cuma penolakan server yang membatalkan; gagal
+        // jaringan bukan salah token, token tetap disimpan.
+        if load_sync_state(&app).has_firebase() {
+            let agent = sync_agent();
+            if let Err(e) = cloudflare_get(&agent, &token) {
+                if e.contains("ditolak server") {
+                    return Err(
+                        "token cadangan ditolak server cloudflare. cek lagi tokennya, harus sama persis di semua perangkat."
+                            .into(),
+                    );
+                }
+            }
+        }
         let mut st = load_sync_state(&app);
         let lama = st.token.clone();
         let lama_email = st.email.clone();
         st.token = token;
-        st.email = String::new();
+        if !st.has_firebase() {
+            st.email = String::new();
+        }
         save_sync_state(&app, &st);
         match sync_run(&app) {
             Ok(status) => Ok(status),
@@ -1021,13 +2019,21 @@ async fn sync_now(app: AppHandle) -> Result<SyncStatus, String> {
         .map_err(|_| "sinkron gagal jalan.".to_string())?
 }
 
-/// Putuskan sinkron di perangkat ini saja: token lokal dihapus,
-/// data di server dan bookmark lokal tidak disentuh.
+/// Putuskan sinkron di perangkat ini saja: sesi Firebase DAN token
+/// cadangan lokal dihapus (semantik lama: putuskan = tidak sinkron
+/// lagi dari perangkat ini). Data di Firebase/Cloudflare dan bookmark
+/// lokal tidak disentuh; masuk lagi kapan pun bisa.
 #[tauri::command]
 fn sync_disconnect(app: AppHandle) -> SyncStatus {
     let mut st = load_sync_state(&app);
     st.token = String::new();
     st.email = String::new();
+    st.firebase_refresh_token = String::new();
+    st.firebase_uid = String::new();
+    st.firebase_id_token = String::new();
+    st.firebase_id_token_expires_at = 0;
+    st.migrated_at = String::new();
+    st.firebase_needs_relogin = false;
     save_sync_state(&app, &st);
     sync_status_of(&app, 0)
 }
@@ -1060,89 +2066,296 @@ fn open_system_browser(url: &str) -> Result<(), String> {
         .map_err(|_| "tidak bisa membuka browser sistem buat login google.".to_string())
 }
 
-/// Masuk dengan Google: minta sesi login ke worker Arus Sync, buka
-/// halaman Google di browser sistem, lalu polling sampai worker
-/// menerbitkan token sesi (identitas akun Google = kunci bookmark).
-/// Token manual lama tetap bisa dipakai lewat sync_connect.
+/// Masuk dengan Google lewat Firebase: OAuth desktop loopback di
+/// browser sistem, id_token ditukar jadi sesi Firebase Auth, lalu
+/// migrasi dari Cloudflare (kalau ada token lama dan belum migrasi)
+/// dan satu putaran sinkron. Token manual lama tetap disimpan buat
+/// dual-write/fallback, tidak ditimpa sesi Firebase.
 #[tauri::command]
 async fn sync_google_login(app: AppHandle) -> Result<SyncStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let google_id_token = google_login_via_loopback()?;
         let agent = sync_agent();
-        let resp = agent
-            .post(&format!("{SYNC_BASE}/auth/google/start"))
-            .set("Content-Type", "application/json")
-            .send_string("{}");
-        let resp = match resp {
-            Ok(r) => r,
-            Err(ureq::Error::Status(503, _)) => {
-                return Err(
-                    "login google belum diaktifkan di server arus sync.                      client id/secret google belum diisi; pakai token manual dulu."
-                        .into(),
-                )
+        let session = firebase_sign_in(&agent, &google_id_token)?;
+        {
+            let mut st = load_sync_state(&app);
+            st.firebase_refresh_token = session.refresh_token;
+            st.firebase_uid = session.uid;
+            st.firebase_id_token = session.id_token;
+            st.firebase_id_token_expires_at = unix_now() + session.expires_in.max(60);
+            st.firebase_needs_relogin = false;
+            if !session.email.is_empty() {
+                st.email = session.email;
             }
-            Err(e) => return Err(sync_http_error(e)),
-        };
-        let data: serde_json::Value = resp
-            .into_string()
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .ok_or("jawaban server sinkron tidak kebaca.")?;
-        let auth_url = data
-            .get("auth_url")
-            .and_then(|v| v.as_str())
-            .ok_or("server tidak memberi alamat login google.")?
-            .to_string();
-        let poll_token = data
-            .get("poll_token")
-            .and_then(|v| v.as_str())
-            .ok_or("server tidak memberi token polling login.")?
-            .to_string();
-        open_system_browser(&auth_url)?;
-        // Polling maks 5 menit; login di browser sistem bisa lama
-        // kalau pengguna ganti akun / verifikasi dua langkah.
-        for _ in 0..150 {
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let body = serde_json::json!({ "poll_token": poll_token }).to_string();
-            let resp = agent
-                .post(&format!("{SYNC_BASE}/auth/google/poll"))
-                .set("Content-Type", "application/json")
-                .send_string(&body);
-            let resp = match resp {
-                Ok(r) => r,
-                Err(_) => continue, // jaringan sesaat, coba lagi
-            };
-            let data: serde_json::Value = match resp
-                .into_string()
-                .ok()
-                .and_then(|t| serde_json::from_str(&t).ok())
-            {
-                Some(v) => v,
-                None => continue,
-            };
-            if data.get("status").and_then(|v| v.as_str()) == Some("done") {
-                let token = data
-                    .get("token")
-                    .and_then(|v| v.as_str())
-                    .ok_or("server tidak memberi token sesi google.")?
-                    .to_string();
-                let email = data
-                    .get("email")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let mut st = load_sync_state(&app);
-                st.token = token;
-                st.email = email;
-                save_sync_state(&app, &st);
-                return sync_run(&app);
+            save_sync_state(&app, &st);
+        }
+        let mut notes: Vec<String> = Vec::new();
+        let mut migration_added = 0usize;
+        let st = load_sync_state(&app);
+        if st.has_manual_token() && st.migrated_at.is_empty() {
+            match migrate_from_cloudflare(&app, &agent) {
+                Ok(added) => {
+                    migration_added = added;
+                    notes.push(
+                        "bookmark lama dari cloudflare sudah dimigrasi ke firebase.".into(),
+                    );
+                }
+                Err(e) => notes.push(format!(
+                    "migrasi dari cloudflare belum beres ({e}); token cadangan tetap disimpan, migrasi dicoba lagi pas masuk google berikutnya."
+                )),
             }
         }
-        Err("login google belum selesai dalam 5 menit. coba lagi, selesaikan loginnya di browser yang terbuka.".into())
+        match sync_run(&app) {
+            Ok(mut status) => {
+                status.added += migration_added;
+                if !notes.is_empty() {
+                    status.note = if status.note.is_empty() {
+                        notes.join(" ")
+                    } else {
+                        format!("{} {}", notes.join(" "), status.note)
+                    };
+                }
+                Ok(status)
+            }
+            Err(e) => Err(format!(
+                "login google beres dan sesi tersimpan, tapi sinkron pertama gagal: {e}"
+            )),
+        }
     })
     .await
     .map_err(|_| "login google gagal jalan.".to_string())?
 }
 
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+
+    fn bm(title: &str, url: &str) -> Bookmark {
+        Bookmark {
+            title: title.into(),
+            url: url.into(),
+        }
+    }
+
+    #[test]
+    fn merge_gabungan_dedupe_tidak_menghapus() {
+        let lokal = vec![
+            bm("tes a", "https://example.com/a"),
+            bm("sama lokal", "https://example.com/sama"),
+        ];
+        let server = vec![
+            bm("sama server", "https://example.com/sama"),
+            bm("tes b", "https://example.com/b"),
+            bm("jahat", "javascript:alert(1)"),
+        ];
+        let (hasil, added) = merge_bookmarks(lokal, server);
+        assert_eq!(added, 1);
+        assert_eq!(hasil.len(), 3);
+        // Judul lokal menang, tidak ada yang terhapus.
+        assert_eq!(hasil[1].title, "sama lokal");
+        assert!(hasil.iter().all(|b| b.url.starts_with("https://")));
+    }
+
+    #[test]
+    fn sync_state_lama_terbaca_dengan_default() {
+        // sync.json format lama (sebelum Firebase) harus tetap kebaca.
+        let lama = r#"{"token":"tokenmanualpanjang123","last_sync":"2026-12-26T00:00:00Z","last_count":3,"email":""}"#;
+        let st: SyncState = serde_json::from_str(lama).unwrap();
+        assert!(st.has_manual_token());
+        assert!(!st.has_firebase());
+        assert!(st.migrated_at.is_empty());
+        assert!(!st.firebase_needs_relogin);
+    }
+
+    #[test]
+    fn sha256_vektor_standar() {
+        let hex = |b: [u8; 32]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(
+            hex(sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            hex(sha256(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        // Vektor PKCE RFC 7636 appendix B.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            base64url_encode(&sha256(verifier.as_bytes())),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[test]
+    fn base64url_decode_dan_encode() {
+        assert_eq!(base64url_decode("aGVsbG8").unwrap(), b"hello");
+        assert_eq!(base64url_decode("aGVsbG8=").unwrap(), b"hello");
+        // Karakter url-safe - dan _ (0xfb 0xff -> "-_8").
+        assert_eq!(base64url_decode("-_8").unwrap(), vec![0xfb, 0xff]);
+        assert_eq!(base64url_encode(&[0xfb, 0xff]), "-_8");
+        assert!(base64url_decode("bukan base64!").is_err());
+        let data = random_bytes(48);
+        assert_eq!(base64url_decode(&base64url_encode(&data)).unwrap(), data);
+    }
+
+    fn jwt_contoh(claims: serde_json::Value) -> String {
+        format!(
+            "{}.{}.{}",
+            base64url_encode(br#"{"alg":"RS256","typ":"JWT"}"#),
+            base64url_encode(claims.to_string().as_bytes()),
+            base64url_encode(b"tanda-tangan-contoh")
+        )
+    }
+
+    #[test]
+    fn validasi_klaim_jwt_google() {
+        let now = 1_800_000_000u64;
+        let bagus = jwt_contoh(serde_json::json!({
+            "iss": "https://accounts.google.com",
+            "aud": GOOGLE_DESKTOP_CLIENT_ID,
+            "nonce": "nonce-kita",
+            "exp": now + 3600,
+            "email": "contoh@example.com"
+        }));
+        assert!(validate_google_id_token(&bagus, "nonce-kita", now).is_ok());
+
+        let nonce_salah = jwt_contoh(serde_json::json!({
+            "iss": "accounts.google.com",
+            "aud": GOOGLE_DESKTOP_CLIENT_ID,
+            "nonce": "nonce-orang",
+            "exp": now + 3600
+        }));
+        assert!(validate_google_id_token(&nonce_salah, "nonce-kita", now)
+            .unwrap_err()
+            .contains("nonce"));
+
+        let aud_salah = jwt_contoh(serde_json::json!({
+            "iss": "accounts.google.com",
+            "aud": "client-lain.apps.googleusercontent.com",
+            "nonce": "nonce-kita",
+            "exp": now + 3600
+        }));
+        assert!(validate_google_id_token(&aud_salah, "nonce-kita", now)
+            .unwrap_err()
+            .contains("bukan buat aplikasi ini"));
+
+        let kedaluwarsa = jwt_contoh(serde_json::json!({
+            "iss": "accounts.google.com",
+            "aud": GOOGLE_DESKTOP_CLIENT_ID,
+            "nonce": "nonce-kita",
+            "exp": now - 3600
+        }));
+        assert!(validate_google_id_token(&kedaluwarsa, "nonce-kita", now)
+            .unwrap_err()
+            .contains("kedaluwarsa"));
+
+        let iss_salah = jwt_contoh(serde_json::json!({
+            "iss": "https://jahat.example",
+            "aud": GOOGLE_DESKTOP_CLIENT_ID,
+            "nonce": "nonce-kita",
+            "exp": now + 3600
+        }));
+        assert!(validate_google_id_token(&iss_salah, "nonce-kita", now).is_err());
+        assert!(validate_google_id_token("bukan-jwt", "nonce-kita", now).is_err());
+    }
+
+    #[test]
+    fn parse_dokumen_firestore() {
+        let doc = serde_json::json!({
+            "name": "projects/arusin-sync/databases/(default)/documents/users/uid1/sync/bookmarks",
+            "fields": {
+                "payload": { "stringValue": "[{\"title\":\"a\",\"url\":\"https://example.com/a\"},{\"title\":\"b\",\"url\":\"https://example.com/b\"}]" },
+                "updated_at": { "stringValue": "2026-12-28T00:00:00Z" }
+            }
+        });
+        let hasil = parse_firestore_doc(&doc).unwrap();
+        assert_eq!(hasil.len(), 2);
+        assert_eq!(hasil[0].title, "a");
+        // Dokumen kosong / tanpa payload = kosong, bukan error.
+        assert!(parse_firestore_doc(&serde_json::json!({}))
+            .unwrap()
+            .is_empty());
+        assert!(parse_firestore_doc(&serde_json::json!({"fields": {}}))
+            .unwrap()
+            .is_empty());
+        // Payload rusak = error jelas.
+        let rusak = serde_json::json!({"fields": {"payload": {"stringValue": "bukan json"}}});
+        assert!(parse_firestore_doc(&rusak).is_err());
+    }
+
+    #[test]
+    fn parse_respons_signin_dan_refresh() {
+        let signin = serde_json::json!({
+            "idToken": "id-token-firebase",
+            "refreshToken": "refresh-token-firebase",
+            "localId": "uid123",
+            "email": "contoh@example.com",
+            "expiresIn": "3600"
+        });
+        let s = parse_signin_response(&signin).unwrap();
+        assert_eq!(s.uid, "uid123");
+        assert_eq!(s.email, "contoh@example.com");
+        assert_eq!(s.expires_in, 3600);
+
+        let signin_error = serde_json::json!({
+            "error": { "code": 400, "message": "INVALID_IDP_RESPONSE" }
+        });
+        assert!(parse_signin_response(&signin_error)
+            .err()
+            .unwrap()
+            .contains("INVALID_IDP_RESPONSE"));
+
+        let refresh = serde_json::json!({
+            "id_token": "id-token-baru",
+            "refresh_token": "refresh-token-baru",
+            "expires_in": "3600",
+            "user_id": "uid123",
+            "token_type": "Bearer"
+        });
+        let r = parse_refresh_response(&refresh).unwrap();
+        assert_eq!(r.id_token, "id-token-baru");
+        assert_eq!(r.uid, "uid123");
+        assert_eq!(r.expires_in, 3600);
+
+        // Bentuk error securetoken: error string + error_description.
+        let refresh_error = serde_json::json!({
+            "error": "invalid_grant",
+            "error_description": "Bad Request"
+        });
+        assert!(parse_refresh_response(&refresh_error)
+            .err()
+            .unwrap()
+            .contains("invalid_grant"));
+    }
+
+    #[test]
+    fn parse_fragment_callback_dan_error_oauth() {
+        let params =
+            parse_params("code=4%2F0abc&id_token=aaa.bbb.ccc&state=xyz&scope=openid+email");
+        assert_eq!(param(&params, "code"), Some("4/0abc"));
+        assert_eq!(param(&params, "id_token"), Some("aaa.bbb.ccc"));
+        assert_eq!(param(&params, "state"), Some("xyz"));
+        assert_eq!(param(&params, "scope"), Some("openid email"));
+
+        let ditolak = parse_params("error=access_denied&state=xyz");
+        assert!(google_oauth_error(&ditolak).contains("dibatalkan"));
+        let lain = parse_params("error=unsupported_response_type&error_description=bad%20request");
+        let msg = google_oauth_error(&lain);
+        assert!(msg.contains("unsupported_response_type"));
+        assert!(msg.contains("bad request"));
+    }
+
+    #[test]
+    fn payload_sinkron_format_lama_dan_cap() {
+        let merged = vec![bm("a", "https://example.com/a"), bm("lokal", "about:blank")];
+        let payload = sync_payload(&merged).unwrap();
+        assert_eq!(payload, r#"[{"title":"a","url":"https://example.com/a"}]"#);
+        let gede: Vec<Bookmark> = (0..6000)
+            .map(|i| bm(&"x".repeat(100), &format!("https://example.com/{i}")))
+            .collect();
+        assert!(sync_payload(&gede).unwrap_err().contains("512 kb"));
+    }
+}
 // ---------- riwayat & unduhan: JSON di app data dir ----------
 // Watchdog dan callback unduhan bisa nulis file yang sama barengan;
 // kunci ini bikin baca-ubah-tulisnya tidak saling timpa.
